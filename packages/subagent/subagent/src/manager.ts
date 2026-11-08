@@ -47,6 +47,10 @@ import type { StructuredAttachment } from './structured.ts'
 import type { SubagentDelivery } from './control-types.ts'
 import { ActivationPool, ChildLock, activationAgent, captureLocalResult, observeLocalFailure, requireLocalActivation } from './activation.ts'
 import type { Activation, ActivationResource, LocalActivation } from './activation.ts'
+// WODE-START
+import { wodePrepareChildPreset } from './manager-wode.ts'
+import type { AgentPreset } from '@deepseek-ai/dsh-agent-preset-registry'
+// WODE-END
 
 /** Inputs shared by model steering and human prompt delivery. */
 type ChildDeliveryOptions = {
@@ -103,6 +107,9 @@ type MaterializeInputs = MaterializeBase & (
       delegatedPolicies: DelegatedPolicyOverrides
       /** Child-owned composition record appended after the inherited marker. */
       descriptor: SubagentDescriptorData
+// WODE-START
+      wodeMountPreset?: (ctx: Context) => Promise<AgentPreset>
+// WODE-END
     }
     agentOptions: AgentOptions
     composition: ChildComposition
@@ -337,11 +344,16 @@ export class SubagentManager {
       const childDepth = resolveChildDepth(parent, spec.maxDepth)
       // Snapshot before any await: invalid descriptor JSON rejects the call
       // before a child exists, and the detached value is what reaches the log.
-      const agentOptions = resolveChildAgentOptions(parent, spec.agentOptions, childDepth)
+// WODE-START
+      const wodeRequestedOptions = spec.agentOptions === undefined ? undefined : { ...spec.agentOptions }
+      let agentOptions = resolveChildAgentOptions(parent, wodeRequestedOptions, childDepth)
+// WODE-END
       const agentProvider = agentOptions.provider
       const agentModel = agentOptions.model
       const agentReasoningEffort = agentOptions.reasoningEffort
-      const descriptor = snapshotSubagentDescriptor({
+// WODE-START
+      let descriptor = snapshotSubagentDescriptor({
+// WODE-END
         mode: 'continuable',
         provider: spec.provider,
         label: spec.label,
@@ -352,6 +364,15 @@ export class SubagentManager {
       // Capture before the first await: a later parent switch belongs to the
       // parent's future, not to this child.
       const delegatedPolicies = captureDelegatedPolicyOverrides(parent)
+// WODE-START
+      await using wodePreparedPreset = await wodePrepareChildPreset(
+        this.ctx, spec.agentPreset, agentOptions, wodeRequestedOptions, descriptor, signal,
+      )
+      if (wodePreparedPreset !== undefined) {
+        agentOptions = wodePreparedPreset.agentOptions
+        descriptor = wodePreparedPreset.descriptor
+      }
+// WODE-END
 
       const cwd = await this.resolveDirectory(spec, signal)
       const prepared = await prepare({
@@ -393,6 +414,11 @@ export class SubagentManager {
             inheritedEventCount,
             delegatedPolicies,
             descriptor,
+// WODE-START
+            ...wodePreparedPreset === undefined ? {} : {
+              wodeMountPreset: (ctx: Context) => wodePreparedPreset.lease.mount(ctx),
+            },
+// WODE-END
           },
           agentOptions,
           composition: { agentPreset: spec.agentPreset },
@@ -840,7 +866,9 @@ export class SubagentManager {
         // Only fresh creation appends the descriptor and delegated policy after
         // the inherited marker; a cold resume replays those persisted events.
         if (inputs.composition.agentPreset !== undefined) {
-          await applyChildComposition(childCtx, create?.parent, inputs.composition)
+// WODE-START
+          await applyChildComposition(childCtx, create?.parent, inputs.composition, create?.wodeMountPreset)
+// WODE-END
         }
         if (create !== undefined) {
           if (inputs.composition.agentPreset !== undefined) {

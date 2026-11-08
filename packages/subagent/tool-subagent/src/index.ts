@@ -34,6 +34,9 @@ import { SubagentPresetSelection, type PresetSelectionConfig, type PresetSelecti
 // Retains the released Session event declaration in emitted declarations.
 import './model-selection-state.ts'
 import type {} from './model-selection-settings.ts'
+// WODE-START
+import { wodeRegisterPresetCatalog } from './index-wode.ts'
+// WODE-END
 
 export const name = 'tool-subagent'
 export const inject = ['tools', 'subagents', 'systemPrompt']
@@ -196,13 +199,20 @@ export function apply(ctx: Context, config: Config): void {
   // Load order and HMR replacement can change provider availability while
   // this fiber remains active.
   let mounted: { subagentProvider: SubagentProvider; definition: ToolDefinition; disposeTool: () => void } | undefined
+// WODE-START
+  wodeRegisterPresetCatalog(ctx, toolName, presets.choices, () => mounted?.definition)
+// WODE-END
   const mount = (subagentProvider: SubagentProvider): void => {
     assertSubagentProviderConfiguration(subagentProvider)
     const wording = providerWording(subagentProvider.inheritsParentContext)
     const providerRouteDefaults = subagentProvider.agentRouteDefaults
     const defaultRoute = providerRouteDefaults !== undefined || hasConfiguredLlmSelection(config.agentOptions)
       ? 'the default model configured for this tool'
-      : 'your current model and reasoning effort'
+// WODE-START
+      : presets.configured
+        ? "the selected preset's default model"
+// WODE-END
+        : 'your current model and reasoning effort'
     // Discovery visibility is per Agent; only a same-instance owner is known to exist at mount.
     const providerSource = config.modelDiscovery === true ? ' Use a provider id listed by `list_subagent_models`.' : ''
     const definition = defineTool({
@@ -295,7 +305,9 @@ export function apply(ctx: Context, config: Config): void {
           parentOptions,
           ctx.tools.get('list_subagent_models', parent, exec.toolSet) !== undefined,
         )
-        if (requiresRoutePreflight) {
+// WODE-START
+        if (requiresRoutePreflight && !(agentPreset !== undefined && subagentProvider.prepareContinuable !== undefined)) {
+// WODE-END
           const llm = ctx.get('llm')
           if (llm === undefined) {
             throw new ToolContextUnavailableError('cannot resolve the selected child LLM route because the `llm` service is unavailable')

@@ -16,12 +16,18 @@ import type { AgentPreset, Config } from './preset.ts'
 import { agentPresetProjectionDefinition } from './session.ts'
 import { auditRows, leakedServices, mountPreset, serviceForMount, type PresetMount } from './mount.ts'
 import { activeCompositionModules, definitionComposition, mountedCompositionRows, type AgentPresetComposition, type AgentPresetInspection } from './composition-inventory.ts'
+// WODE-START
+import { wodePresetFields, wodePresetMetadata, wodePresetScopeAccess, wodeRosterRow, type WodePresetScope } from './index-wode.ts'
+// WODE-END
 
 export { agentPresetProjectionDefinition } from './session.ts'
 export { entryListProblem, type PresetDefinition } from './definition.ts'
 export { auditRows, leakedServices, type PresetMount, type RowAudit } from './mount.ts'
 export type { AgentPresetInspection } from './composition-inventory.ts'
 export type { AgentPreset, Config } from './preset.ts'
+// WODE-START
+export type { WodePresetScope } from './index-wode.ts'
+// WODE-END
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -35,6 +41,9 @@ interface Generation {
   mount: PresetMount
   users: number
   retired: boolean
+// WODE-START
+  wodePreset: AgentPreset
+// WODE-END
 }
 interface Definition {
   config: PresetDefinition
@@ -123,7 +132,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
       if (problem !== undefined) throw new Error(problem)
       const context = scope.ctx.extend({ baseUrl: record.context.baseUrl })
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
-      const generation: Generation = { scope, key, mount, users: 0, retired: false }
+// WODE-START
+      const generation: Generation = { scope, key, mount, users: 0, retired: false, wodePreset: wodePresetMetadata(record.config) }
+// WODE-END
       context.effect(() => {
         this.generations.set(key, generation)
         return () => { this.generations.delete(key) }
@@ -198,6 +209,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
         ...(record.config.description === undefined ? {} : { description: record.config.description }),
         ...(record.config.order === undefined ? {} : { order: record.config.order }),
         ...(broken === undefined ? {} : { broken }),
+// WODE-START
+        ...wodePresetFields(record.config),
+// WODE-END
       }
     }))
     return rows.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id))
@@ -209,8 +223,17 @@ export class AgentPresetRegistry extends TypertRemoteService {
   @Remote('list')
   async remoteExportList(): Promise<AgentPresetRoster> {
     const defaultId = this.defaultId
-    return { presets: (await this.list()).map(row => ({ ...row, isDefault: row.id === defaultId })) }
+// WODE-START
+    return { presets: (await this.list()).map(row => wodeRosterRow({ ...row, isDefault: row.id === defaultId })) }
+// WODE-END
   }
+
+// WODE-START
+  wodeDescribe(id: string): AgentPreset | undefined {
+    const record = this.definitions.get(id)
+    return record === undefined ? undefined : wodePresetMetadata(record.config)
+  }
+// WODE-END
 
   /** Resolve an identity without starting an Agent.
    * @param id Explicit preset or the current default.
@@ -385,7 +408,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
    * @param id Preset identity or the default.
    * @returns A revision lease; dispose it after the scoped read completes.
    */
-  async acquireScope(id?: string): Promise<{ key: ScopeKey } & AsyncDisposable> {
+// WODE-START
+  async acquireScope(id?: string): Promise<WodePresetScope> {
+// WODE-END
     const generation = await this.retain(id)
     let disposed = false
     return { key: generation.key, [Symbol.asyncDispose]: async () => {
@@ -393,7 +418,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
       disposed = true
       generation.users--
       await this.collect(generation)
-    } }
+// WODE-START
+    }, ...wodePresetScopeAccess(generation.wodePreset, ctx => this.bind(ctx, generation), () => disposed) }
+// WODE-END
   }
 
   /** Read plugin rows without creating an Agent.
