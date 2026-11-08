@@ -4,6 +4,8 @@ import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 import type { PresetDefinition } from './definition.ts'
 import type { AgentPreset } from './preset.ts'
 import type { AgentPresetRow } from './types.ts'
+import { wodeIsWorkspacePreset } from './display.ts'
+import { wodeParseWorkspaceRef, type WodeWorkspacePresets } from './wode-workspace.ts'
 
 export type WodeDefaultModel = Readonly<Required<Pick<AgentOptions, 'provider' | 'model'>> & Pick<AgentOptions, 'reasoningEffort'>>
 
@@ -28,6 +30,39 @@ export function wodePresetMetadata(definition: PresetDefinition): AgentPreset {
     ...(order === undefined ? {} : { order }),
     ...wodePresetFields(definition),
   }
+}
+
+async function availableRecords<R>(
+  read: () => Promise<ReadonlyMap<string, R>>,
+  unavailableCode: string,
+): Promise<ReadonlyMap<string, R> | undefined> {
+  try { return await read() }
+  catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === unavailableCode) return undefined
+    throw error
+  }
+}
+
+export async function wodeConfiguredPresets<R extends { readonly config: PresetDefinition }>(
+  ids: readonly string[],
+  globals: ReadonlyMap<string, R>,
+  workspacePath: string | undefined,
+  workspaces: WodeWorkspacePresets<R>,
+  resolveQualified: (id: string) => Promise<ReadonlyMap<string, R>>,
+): Promise<ReadonlyMap<string, AgentPreset>> {
+  const needsWorkspace = ids.some(id => !globals.has(id) && !wodeIsWorkspacePreset(id))
+  const records = !needsWorkspace || workspacePath === undefined ? undefined
+    : await availableRecords(async () => (await workspaces.reconcile(workspacePath)).records, 'ENOENT')
+  const locals = new Map<string, R>()
+  for (const [id, record] of records ?? []) locals.set(wodeParseWorkspaceRef(id).id, record)
+  const presets = new Map<string, AgentPreset>()
+  for (const id of ids) {
+    const record = globals.get(id) ?? (wodeIsWorkspacePreset(id)
+      ? (records?.get(id) ?? (await availableRecords(() => resolveQualified(id), 'agent-preset/invalid'))?.get(id))
+      : locals.get(id))
+    if (record !== undefined) presets.set(id, wodePresetMetadata(record.config))
+  }
+  return presets
 }
 
 export function wodeRosterRow(row: AgentPreset & { isDefault: boolean }): AgentPresetRow {

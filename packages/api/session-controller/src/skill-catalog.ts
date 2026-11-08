@@ -8,6 +8,9 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { SkillListRequest, SkillListValue } from './types.ts'
+// WODE-START
+import { wodeIsWorkspacePreset } from '@deepseek-ai/dsh-agent-preset-registry/display'
+// WODE-END
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -62,6 +65,12 @@ export class SessionSkillCatalog extends TypertRemoteService {
 
     const live = this.ctx.agents.get(sessionId)
     const presets = this.ctx.get('agentPresets')
+// WODE-START
+    if (agentPreset !== undefined && wodeIsWorkspacePreset(agentPreset) && presets === undefined) {
+      const reason = 'Workspace agents require the agent-presets service'
+      throw new RemoteError('agent-preset/invalid', reason, { agentPreset, reason })
+    }
+// WODE-END
     const scoped = live === undefined ? undefined : presets?.serviceFor(live, 'skills')
     const skillRegistry = scoped ?? this.ctx.get('skills')
     if (skillRegistry === undefined) {
@@ -96,6 +105,9 @@ export class SessionSkillCatalog extends TypertRemoteService {
   ): Promise<({ key: ScopeKey } & AsyncDisposable) | undefined> {
     const presets = this.ctx.get('agentPresets')
     if (presets === undefined) return undefined
+// WODE-START
+    if (wodeIsWorkspacePreset(agentPreset)) return presets.acquireScope(agentPreset)
+// WODE-END
     try {
       return await presets.acquireScope(agentPreset)
     } catch {

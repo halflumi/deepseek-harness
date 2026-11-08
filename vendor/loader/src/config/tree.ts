@@ -5,6 +5,9 @@ import { Entry, type EntryOptions } from './entry.ts'
 import { EntryGroup } from './group.ts'
 import { EntryValidationError, validateOptions, type SourceLocation } from './utils.ts'
 import { createResolve } from '../resolve.ts'
+// WODE-START
+import { wodePluginImportBaseUrl } from './tree-wode.ts'
+// WODE-END
 
 // A Windows drive-letter path, e.g. `C:\app\plugin.js` or `C:/app/plugin.js`.
 const driveLetter = /^[A-Za-z]:[\\/]/
@@ -241,13 +244,17 @@ export abstract class EntryTree {
       // internal.import
       info.offset += 3
       if (this.ctx.loader.internal) {
-        parent = this.ctx.baseUrl!
+// WODE-START
+        parent = wodePluginImportBaseUrl(this.ctx, name, this.ctx.baseUrl)!
+// WODE-END
         return await this.ctx.loader.internal.import(name, parent, {})
       } else if (name.startsWith('.')) {
         parent = import.meta.url
         return await import(/* @vite-ignore */new URL(name, this.ctx.baseUrl).href)
       } else {
-        const resolve = await createResolve(this.ctx.baseUrl)
+// WODE-START
+        const resolve = await createResolve(wodePluginImportBaseUrl(this.ctx, name, this.ctx.baseUrl))
+// WODE-END
         let url = name
         if (resolve) {
           try {

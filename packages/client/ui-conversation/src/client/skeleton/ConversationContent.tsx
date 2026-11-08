@@ -86,6 +86,10 @@ export function ConversationContent(props: ConversationContentProps) {
     workspace => workspace.workspaceId === pendingWorkspaceId,
   )
 
+// WODE-START
+  const wodeWorkspacePath = (sessionId === undefined ? pendingWorkspace : sessionWorkspace)?.path
+// WODE-END
+
   // Clear the pending pick once the session lands in it, or when the picked
   // workspace disappears from a ready list (deleted from the sidebar).
   useEffect(() => {
@@ -142,7 +146,11 @@ export function ConversationContent(props: ConversationContentProps) {
         },
         onClose: () => { setPickerOpen(false) },
       })}
-      {renderSlot('conversation.hero.agentPreset', {})}
+      {renderSlot('conversation.hero.agentPreset', {
+// WODE-START
+        ...(wodeWorkspacePath === undefined ? {} : { workspacePath: wodeWorkspacePath }),
+// WODE-END
+      })}
       {sessionId === undefined ? null : <div className={css.heroOptions}>{renderSlot('conversation.hero.options', {})}</div>}
     </div>
   )
