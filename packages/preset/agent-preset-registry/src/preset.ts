@@ -1,4 +1,7 @@
 import type { Volatile } from '@deepseek-ai/cordis'
+// WODE-START
+import type { WodeDefaultModel } from './index-wode.ts'
+// WODE-END
 /** Public preset roster and selection configuration. */
 /** One declared preset and its current activation failure, if any. */
 export interface AgentPreset {
@@ -7,6 +10,10 @@ export interface AgentPreset {
   readonly description?: string
   readonly order?: number
   readonly broken?: string
+// WODE-START
+  readonly defaultModel?: WodeDefaultModel
+  readonly userInvocable?: boolean
+// WODE-END
 }
 
 /** Registry selection policy. */

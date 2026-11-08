@@ -27,6 +27,9 @@ import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { delegationDepthOf } from './depth.ts'
 import { SubagentError } from './error.ts'
+// WODE-START
+import type { AgentPreset } from '@deepseek-ai/dsh-agent-preset-registry'
+// WODE-END
 
 /** Thrown when starting a child would exceed the requested depth cap; `code` is `DEPTH_EXCEEDED`. */
 export class SubagentDepthError extends SubagentError {
@@ -193,12 +196,22 @@ export function applyChildComposition(
   childCtx: Context,
   parent: Agent | undefined,
   composition: ChildComposition,
+// WODE-START
+  wodeMountPreset?: (ctx: Context) => Promise<AgentPreset>,
+// WODE-END
 ): void | Promise<void> {
   if (composition.agentPreset !== undefined) {
     const presets = childCtx.get('agentPresets')
     if (presets === undefined) {
       throw new SubagentError('selecting a child agent preset requires the agent-presets service', 'PRESET_UNAVAILABLE')
     }
+// WODE-START
+    if (wodeMountPreset !== undefined) {
+      return wodeMountPreset(childCtx).then(() => {
+        applyChildOverrides(childCtx, composition)
+      })
+    }
+// WODE-END
     return presets.mount(childCtx, composition.agentPreset).then(() => {
       applyChildOverrides(childCtx, composition)
     })

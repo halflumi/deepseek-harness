@@ -40,6 +40,10 @@ export interface AgentPresetRow {
   readonly description?: string
   /** Why this preset cannot compose a session; absent when it can. */
   readonly broken?: string
+// WODE-START
+  /** User-choice visibility; omission means true. */
+  readonly userInvocable?: boolean
+// WODE-END
 }
 
 /** The roster one deployment currently supplies. */

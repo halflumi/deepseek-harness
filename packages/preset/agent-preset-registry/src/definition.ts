@@ -1,5 +1,8 @@
 /** Declarative preset configuration and YAML validation. */
 import type { EntryOptions, JsExpr } from '@deepseek-ai/cordis-plugin-loader'
+// WODE-START
+import type { WodeDefaultModel } from './index-wode.ts'
+// WODE-END
 
 /** Identity, display fields and child Cordis plugins of one preset. */
 export interface PresetDefinition {
@@ -8,6 +11,10 @@ export interface PresetDefinition {
   readonly description?: string
   readonly order?: number
   readonly plugins: readonly (Omit<EntryOptions, 'id' | 'disabled'> & { id?: string; disabled?: EntryOptions['disabled'] | JsExpr })[]
+// WODE-START
+  readonly defaultModel?: WodeDefaultModel
+  readonly userInvocable?: boolean
+// WODE-END
 }
 
 /** Validate a parsed Cordis entry list, including nested groups.
