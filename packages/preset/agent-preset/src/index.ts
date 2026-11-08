@@ -4,6 +4,9 @@ import { EntryGroup } from '@deepseek-ai/cordis-plugin-loader'
 import z from '@deepseek-ai/schemastery'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+// WODE-START
+import { wodePresetFields } from './index-wode.ts'
+// WODE-END
 
 /** Definition submitted to the preset registry. */
 export type Config = PresetDefinition
@@ -20,6 +23,9 @@ export default class AgentPreset {
     order: z.number(),
     // Cordis owns individual plugin schemas; the registry validates entry structure.
     plugins: z.array(z.any()).required(),
+// WODE-START
+    ...wodePresetFields,
+// WODE-END
   }) as z<Config>
 
   constructor(private readonly ctx: Context, private readonly config: Config) {}

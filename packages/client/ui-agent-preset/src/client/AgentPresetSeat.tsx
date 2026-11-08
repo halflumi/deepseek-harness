@@ -103,7 +103,10 @@ export function AgentPresetSeat({
   }, [load])
 
   const options = useMemo(
-    () => state.options.filter(option => developerTools || !requiresCodingTools(option)),
+// WODE-START
+    () => state.options.filter(option => option.userInvocable !== false
+      && (developerTools || !requiresCodingTools(option))),
+// WODE-END
     [state.options, developerTools],
   )
 
