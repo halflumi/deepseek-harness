@@ -423,6 +423,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** Owner share of the Hero agent-preset control. */
 export interface HeroAgentPresetOwnerProps {
+// WODE-START
+  workspacePath?: string
+// WODE-END
   /** Marker field: the occupant owns its roster and staged selection. */
   children?: never
 }

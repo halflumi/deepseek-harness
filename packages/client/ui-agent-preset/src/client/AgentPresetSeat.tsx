@@ -24,6 +24,10 @@ import type { AgentPresetSeatState } from './seat-store.ts'
 import { presetDisplayText } from './locales.ts'
 import { requiresCodingTools } from './settings-store.ts'
 import css from './AgentPresetSeat.module.css'
+// WODE-START
+import { PresetDiagnosticWode } from './PresetDiagnosticWode.tsx'
+import { wodePresetDisplayId } from '@deepseek-ai/dsh-agent-preset-registry/display'
+// WODE-END
 
 /** Registration-side business face for the hero chip. */
 export interface AgentPresetSeatInjected {
@@ -34,7 +38,9 @@ export interface AgentPresetSeatInjected {
     agentPresetSeat: SnapshotStore<AgentPresetSeatState>
   }
   /** Read the roster when the chip first renders. */
-  load: () => Promise<void>
+// WODE-START
+  load: (wodeWorkspacePath?: string) => Promise<void>
+// WODE-END
   /** Stage one preset for the next session; resolves to a refusal, or undefined. */
   select: (id: string) => Promise<string | undefined>
   /** Acknowledge the refusal whose Toast finished. */
@@ -80,6 +86,9 @@ export type AgentPresetSeatProps =
  */
 export function AgentPresetSeat({
   sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, t,
+// WODE-START
+  workspacePath,
+// WODE-END
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
@@ -98,9 +107,11 @@ export function AgentPresetSeat({
     } else setToast(null)
   }, [state.error])
 
+// WODE-START
   useEffect(() => {
-    void load()
-  }, [load])
+    void load(workspacePath)
+  }, [load, workspacePath])
+// WODE-END
 
   const options = useMemo(
 // WODE-START
@@ -116,7 +127,9 @@ export function AgentPresetSeat({
 
   const chosen = state.options.find(option => option.id === state.current)
   const chosenText = chosen === undefined ? undefined : presetDisplayText(chosen, t)
-  const label = chosenText?.name ?? state.current
+// WODE-START
+  const label = chosenText?.name ?? wodePresetDisplayId(state.current)
+// WODE-END
   const ready = state.options.length > 0 && state.current !== ''
 
   // The introduce cue: the pick was staged from another screen (the settings
@@ -197,7 +210,12 @@ export function AgentPresetSeat({
             aria-expanded={open && options.length > 0}
             title={(typeof state.error === 'object' ? state.error?.reason : state.error) ?? t('seatHint')}
             disabled={state.busy || options.length === 0}
-            onClick={() => { setOpen(value => !value) }}
+// WODE-START
+            onClick={() => {
+              if (!open) void load(workspacePath)
+              setOpen(value => !value)
+            }}
+// WODE-END
           >
             <IconAgentPresetOutlineRegular className={introducing ? `${css.seatIcon} ${css.introIcon}` : css.seatIcon} />
             <span className={css.seatLabel}>{shownLabel}</span>
@@ -205,6 +223,11 @@ export function AgentPresetSeat({
           </button>
         )}
       />}
+      {
+// WODE-START
+        typeof state.wodeDiagnostic === 'string' && <PresetDiagnosticWode key={state.wodeDiagnostic} error={state.wodeDiagnostic} />
+// WODE-END
+      }
       {toast !== null && (
         <Toast
           key={toast.seq}

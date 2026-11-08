@@ -79,6 +79,9 @@ export function apply(ctx: ClientContext): void {
   const controller = new AgentPresetSettingsController(ctx)
   const staged: AgentPresetStage = { id: undefined, introduce: false }
   const seats = new WeakMapWithValues<SessionBinding, AgentPresetSeatController>()
+// WODE-START
+  const wodeLabels = new WeakMapWithValues<SessionBinding, AgentPresetSettingsController>()
+// WODE-END
   const boundSeatDisposers = new Set<() => Promise<void>>()
   ctx.effect(() => async () => {
     await Promise.all([...boundSeatDisposers].map(dispose => dispose()))
@@ -94,7 +97,9 @@ export function apply(ctx: ClientContext): void {
         && (ctx.sessions.retainInfo(binding.sessionId).getSnapshot().retainedBy.mainView ?? 0) > 0
         ? summary
         : undefined
-    }, staged)
+// WODE-START
+    }, staged, binding.sessionId)
+// WODE-END
     seats.set(binding, seat)
     const dispose = binding.ctx.effect(() => {
       const stop = ctx.sessions.list.subscribe(() => { void seat.apply() })
@@ -156,6 +161,9 @@ export function apply(ctx: ClientContext): void {
       if (section.store.getSnapshot().status !== 'idle') void section.load()
       void unboundSeat.load()
       for (const seat of seats.values) void seat.load()
+// WODE-START
+      for (const label of wodeLabels.values) void label.load()
+// WODE-END
       reconcile()
     }
     const disposers = [
@@ -187,7 +195,12 @@ export function apply(ctx: ClientContext): void {
       const seat = binding === undefined ? unboundSeat : seatFor(binding)
       return {
         hooks: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
-        load: () => seat.load(),
+// WODE-START
+        load: (path) => {
+          seat.wodeSetWorkspacePath(path)
+          return seat.load()
+        },
+// WODE-END
         select: async (id: string) => {
           const state = seat.store.getSnapshot()
           const from = analyticsMode(state.current)
@@ -208,10 +221,22 @@ export function apply(ctx: ClientContext): void {
       }
     }
 
-    const labelInjected = (): AgentPresetLabelInjected => ({
-      hooks: { agentPresets: controller.store },
-      load: () => controller.load(),
-    })
+// WODE-START
+    const labelInjected = (sessionId: SessionId): AgentPresetLabelInjected => {
+      const binding = ctx.sessions.binding(sessionId)
+      let wodeLabel = binding === undefined ? undefined : wodeLabels.get(binding)
+      if (binding !== undefined && wodeLabel === undefined) {
+        wodeLabel = new AgentPresetSettingsController(ctx, { sessionId })
+        wodeLabels.set(binding, wodeLabel)
+        binding.ctx.effect(() => () => { wodeLabels.delete(binding) }, 'ui-agent-preset: workspace label')
+      }
+      const wodeController = wodeLabel ?? controller
+      return {
+        hooks: { agentPresets: wodeController.store },
+        load: () => wodeController.load(),
+      }
+    }
+// WODE-END
 
     const startCreatorDraft = () => {
       // The Host composes the reused draft or new Session; the stage only drives the chip's display and introduction.

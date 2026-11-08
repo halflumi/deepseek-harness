@@ -39,6 +39,12 @@
       "path": "../../session/session-projection"
     },
     {
+      "path": "../../session-query/session-query"
+    },
+    {
+      "path": "../../session/working-directory"
+    },
+    {
       "path": "../../core/system-prompt"
     },
     {
