@@ -14,6 +14,22 @@ interface PresetLocaleKeys {
   readonly description: BuiltInPresetCopyKey
 }
 
+// WODE-START
+export function wodeIsWorkspacePreset(id: string | undefined): boolean {
+  return id?.startsWith('workspace:') === true
+}
+
+export function wodePresetDisplayId(id: string): string {
+  const name = /^workspace:[^:]+:([^:]+)$/u.exec(id)?.[1]
+  if (name === undefined) return id
+  try { return decodeURIComponent(name) }
+  catch (error) {
+    if (error instanceof URIError) return id
+    throw error
+  }
+}
+// WODE-END
+
 const BUILT_IN_PRESET_KEYS: Readonly<Partial<Record<string, PresetLocaleKeys>>> = {
   standard: { name: 'presetStandardName', description: 'presetStandardDescription' },
   ptc: { name: 'presetPtcName', description: 'presetPtcDescription' },
@@ -44,7 +60,9 @@ export function presetDisplayText(
   const keys = isBuiltInPreset(preset) ? BUILT_IN_PRESET_KEYS[preset.id] : undefined
   if (keys !== undefined) return { name: t(keys.name), description: t(keys.description) }
   return {
-    name: preset.name ?? preset.id,
+// WODE-START
+    name: preset.name ?? wodePresetDisplayId(preset.id),
+// WODE-END
     ...preset.description === undefined ? {} : { description: preset.description },
   }
 }

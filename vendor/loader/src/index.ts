@@ -19,6 +19,9 @@ export * from './config/tree.ts'
 export * from './config/utils.ts'
 /** Re-export Node internal module loader compatibility types. */
 export * from './internal.ts'
+// WODE-START
+export { wodePackageBaseUrl, wodePluginImportBaseUrl } from './config/tree-wode.ts'
+// WODE-END
 
 declare module '@deepseek-ai/cordis' {
   interface Events {

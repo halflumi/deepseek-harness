@@ -54,6 +54,9 @@ import type {
   SessionUpdateQueueValue,
   SessionRequestId,
 } from './types.ts'
+// WODE-START
+import { wodeIsWorkspacePreset } from '@deepseek-ai/dsh-agent-preset-registry/display'
+// WODE-END
 
 type PromptContentCandidate =
   | SessionPromptRequest['content'][number]
@@ -133,6 +136,16 @@ export class SessionCommandController {
     const cwd = workspace?.path ?? request.cwd ?? this.defaultCwd
     let created: ApiSessionCreated
     try {
+// WODE-START
+      if (request.agentPreset !== undefined && wodeIsWorkspacePreset(request.agentPreset)) {
+        const wodePresets = this.ctx.get('agentPresets')
+        if (wodePresets === undefined) {
+          const reason = 'Workspace agents require the agent-presets service'
+          throw new RemoteError('agent-preset/invalid', reason, { agentPreset: request.agentPreset, reason })
+        }
+        await wodePresets.wodeValidateSelection(request.agentPreset, cwd)
+      }
+// WODE-END
       created = await this.agents.createSession({
         ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
         cwd,

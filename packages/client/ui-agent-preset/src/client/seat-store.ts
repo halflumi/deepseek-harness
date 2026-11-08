@@ -20,6 +20,10 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import { presetOptions, readRoster } from './settings-store.ts'
 import type { AgentPresetOption } from './settings-store.ts'
+// WODE-START
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { WodeSeatWorkspace } from './seat-workspace-wode.ts'
+// WODE-END
 
 /** Hero-chip snapshot. */
 export interface AgentPresetSeatState {
@@ -30,6 +34,9 @@ export interface AgentPresetSeatState {
   /** An error message; explicit selection failures also carry the preset for a Toast. */
   error: string | { readonly preset: AgentPresetOption; readonly reason: string } | null
   busy: boolean
+// WODE-START
+  wodeDiagnostic?: string | null
+// WODE-END
   /**
    * One-shot cue that the chip should introduce itself (the creator-draft
    * entry staged the pick from another screen, so the user never touched the
@@ -77,6 +84,16 @@ export class AgentPresetSeatController {
   /** Completion of the active Host selection; Settings choices wait before staging. */
   private pendingSelection: Promise<undefined> | undefined
 
+// WODE-START
+  private readonly wodeWorkspace: WodeSeatWorkspace
+
+  wodeSetWorkspacePath(path: string | undefined): void {
+    if (!this.wodeWorkspace.update(path, this.staged)) return
+    this.loadGeneration++
+    this.set({ options: [], current: this.staged.id ?? '', error: null, wodeDiagnostic: null })
+  }
+// WODE-END
+
   constructor(
     private readonly ctx: ClientContext,
     /** The session the hero is about to hand over to, when there is one. */
@@ -85,15 +102,21 @@ export class AgentPresetSeatController {
       'id' | 'blank' | 'projectionValues'
     > | undefined,
     private readonly staged: AgentPresetStage = { id: undefined, introduce: false },
-  ) {}
+// WODE-START
+    wodeSessionId?: SessionId,
+  ) {
+    this.wodeWorkspace = new WodeSeatWorkspace(wodeSessionId)
+  }
+// WODE-END
 
   private set(patch: Partial<AgentPresetSeatState>): void {
     this.store.set({ ...this.store.getSnapshot(), ...patch })
   }
 
   private clearStage(): void {
-    this.staged.id = undefined
-    this.staged.introduce = false
+// WODE-START
+    this.wodeWorkspace.clear(this.staged)
+// WODE-END
   }
 
   /**
@@ -102,16 +125,24 @@ export class AgentPresetSeatController {
   */
   async load(): Promise<void> {
     const generation = ++this.loadGeneration
-    const roster = await readRoster(this.ctx)
+// WODE-START
+    const roster = await readRoster(this.ctx, this.wodeWorkspace.request())
+// WODE-END
     if (generation !== this.loadGeneration) return
     // A roster refresh can finish after a selection; leave its announcement for the chip.
     const error = this.store.getSnapshot().error
     if (!roster.ok) {
-      if (typeof error !== 'object' || error === null) this.set({ error: roster.error })
+// WODE-START
+      if (typeof error !== 'object' || error === null) this.set({ error: roster.error, wodeDiagnostic: roster.error })
+// WODE-END
       return
     }
     const { presets } = roster.value
-    this.fallback = presets.find(preset => preset.isDefault)?.id ?? presets[0]?.id ?? ''
+// WODE-START
+    this.wodeWorkspace.reconcile(roster.value, this.staged)
+    const wodeSelectable = presets.filter(preset => preset.broken === undefined && preset.userInvocable !== false)
+    this.fallback = wodeSelectable.find(preset => preset.isDefault)?.id ?? wodeSelectable[0]?.id ?? ''
+// WODE-END
     const session = this.currentSession()
     this.set({
       options: presetOptions(presets),
@@ -122,7 +153,14 @@ export class AgentPresetSeatController {
       // once the flow's session is current, so the reply can arrive after
       // apply() already composed it.
       current: this.staged.id ?? (session === undefined ? this.fallback : presetOf(session) ?? ''),
+// WODE-START
       error: typeof error === 'object' ? error : null,
+      wodeDiagnostic: [
+        ...roster.value.wodeDiagnostics ?? [],
+        ...presets.filter(preset => preset.broken !== undefined)
+          .map(preset => `${preset.id}: ${preset.broken}`),
+      ].join('\n') || null,
+// WODE-END
       introduce: this.staged.introduce,
     })
     await this.apply()
@@ -223,6 +261,9 @@ export class AgentPresetSeatController {
       return UNCHANGED
     }
     if (session === undefined) return { kind: 'staged' }
+// WODE-START
+    if (!this.wodeWorkspace.canApply(this.staged)) return UNCHANGED
+// WODE-END
     // A started session's history was produced under its own composition; the
     // host refuses the swap, so the stage is no longer meaningful.
     if (!session.blank || presetOf(session) === staged) {

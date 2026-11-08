@@ -10,7 +10,9 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { AgentPresetRoster } from '@deepseek-ai/dsh-agent-preset-registry/types'
+// WODE-START
+import type { AgentPresetRoster, WodePresetCatalogRequest } from '@deepseek-ai/dsh-agent-preset-registry/types'
+// WODE-END
 import { isBuiltInPreset } from './locales.ts'
 
 /** The agent-preset settings namespace on the host wire. */
@@ -70,8 +72,10 @@ const EMPTY_ROSTER: AgentPresetRoster = { presets: [] }
  * @param ctx - the browser plugin context carrying the Remote namespaces.
  * @returns the roster, or the message to show in its place.
  */
-export async function readRoster(ctx: ClientContext): Promise<RosterRead> {
-  const result = await ctx.remote.agentPresets.list()
+// WODE-START
+export async function readRoster(ctx: ClientContext, wodeRequest?: WodePresetCatalogRequest): Promise<RosterRead> {
+  const result = await ctx.remote.agentPresets.list(wodeRequest)
+// WODE-END
   if (result.ok) return { ok: true, value: result.value }
   // Agent presets are optional: without that service every session uses the
   // Host composition, so callers receive the same empty roster as a mounted
@@ -94,11 +98,16 @@ export async function readRoster(ctx: ClientContext): Promise<RosterRead> {
 export async function beginRosterRead<S extends { status: string; error: string | null }>(
   ctx: ClientContext,
   store: SnapshotStore<S>,
+// WODE-START
+  wodeRequest?: WodePresetCatalogRequest,
+// WODE-END
 ): Promise<AgentPresetRoster | undefined> {
   const before = store.getSnapshot()
   if (before.status === 'loading') return undefined
   store.set({ ...before, status: 'loading', error: null })
-  const roster = await readRoster(ctx)
+// WODE-START
+  const roster = await readRoster(ctx, wodeRequest)
+// WODE-END
   if (roster.ok) return roster.value
   store.set({ ...store.getSnapshot(), status: 'error', error: roster.error })
   return undefined
@@ -157,6 +166,9 @@ export class AgentPresetSettingsController {
    */
   constructor(
     private readonly ctx: ClientContext,
+// WODE-START
+    private readonly wodeRequest?: WodePresetCatalogRequest,
+// WODE-END
   ) {}
 
   private set(patch: Partial<AgentPresetSettingsState>): void {
@@ -170,7 +182,9 @@ export class AgentPresetSettingsController {
    * @returns once the snapshot reflects the host.
    */
   async load(): Promise<void> {
-    const roster = await beginRosterRead(this.ctx, this.store)
+// WODE-START
+    const roster = await beginRosterRead(this.ctx, this.store, this.wodeRequest)
+// WODE-END
     if (roster === undefined) return
     const { presets } = roster
     if (presets.length === 0) {
@@ -180,7 +194,9 @@ export class AgentPresetSettingsController {
     this.set({
       status: 'ready',
       error: null,
-      options: presetOptions(presets),
+// WODE-START
+      options: presetOptions(this.wodeRequest === undefined ? presets : presets.map(({ broken: _broken, ...preset }) => preset)),
+// WODE-END
     })
   }
 

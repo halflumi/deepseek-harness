@@ -45,7 +45,9 @@ export class AgentPresetSectionController {
   }
   private async readRoster(): Promise<void> {
     try {
-      const result = await this.ctx.remote.agentPresets.list()
+// WODE-START
+      const result = await this.ctx.remote.agentPresets.list(undefined)
+// WODE-END
       if (!result.ok) throw new Error(result.error.message)
       this.set({ status: 'ready', error: null, rows: result.value.presets })
     } catch (error) { this.set({ status: 'error', error: message(error) }) }

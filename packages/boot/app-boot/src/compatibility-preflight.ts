@@ -13,6 +13,9 @@ import type {} from './profile-context.ts'
 import { evaluatePluginCompatibility, pluginCompatibilityWarning } from './plugin-compatibility.ts'
 import { readProfileCompatibility } from './profile-compatibility.ts'
 import { includeFilename } from './include-filename.ts'
+// WODE-START
+import { wodePluginImportBaseUrl } from '@deepseek-ai/cordis-plugin-loader'
+// WODE-END
 
 function readManifest(filename: string): object {
   return JSON.parse(readFileSync(filename, 'utf8')) as object
@@ -28,6 +31,9 @@ function patchWarning(ctx: Context): (message: string, ...args: unknown[]) => vo
 
 function manifestOf(ctx: Context, name: string, parentURL: string): object | undefined {
   if (name.startsWith('cordis:')) return undefined
+// WODE-START
+  parentURL = wodePluginImportBaseUrl(ctx, name, parentURL) ?? parentURL
+// WODE-END
   const specifier = name.startsWith('#') ? resolvePluginResource(name, parentURL) : name
   const packages = ctx.get('pluginPackages')
   const pkg = packages?.packageOf(specifier, parentURL)

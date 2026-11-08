@@ -35,7 +35,7 @@ import { SubagentPresetSelection, type PresetSelectionConfig, type PresetSelecti
 import './model-selection-state.ts'
 import type {} from './model-selection-settings.ts'
 // WODE-START
-import { wodeRegisterPresetCatalog } from './index-wode.ts'
+import { wodeRegisterPresetCatalog, wodeRequirePresetRegistry } from './index-wode.ts'
 // WODE-END
 
 export const name = 'tool-subagent'
@@ -156,9 +156,9 @@ export function apply(ctx: Context, config: Config): void {
     }
   }
   const presets = new SubagentPresetSelection(config)
-  if (presets.configured && ctx.get('agentPresets') === undefined) {
-    throw new Error('tool-subagent: agent preset selection requires the agent-presets service')
-  }
+// WODE-START
+  if (presets.configured) wodeRequirePresetRegistry(ctx)
+// WODE-END
   // Direct apply() bypasses Schemastery's numeric constraints. A direct-apply
   // omission stays capless (the schema default only runs through the loader).
   if (config.maxDepth !== 'provider-managed') assertSubagentMaxDepth(config.maxDepth)
@@ -285,7 +285,13 @@ export function apply(ctx: Context, config: Config): void {
           throw new ToolContextUnavailableError('subagent tool requires a calling agent (exec.agent was undefined)')
         }
 
-        const agentPreset = presets.resolve(args as PresetSelectionRequest)
+// WODE-START
+        let agentPreset = presets.resolve(args as PresetSelectionRequest)
+        if (agentPreset !== undefined) {
+          const configured = await wodeRequirePresetRegistry(ctx).wodeResolveConfiguredPresets([agentPreset], parent)
+          agentPreset = configured.get(agentPreset)?.id ?? agentPreset
+        }
+// WODE-END
         const modelRequest = delegationModelRequest(args as DelegationModelRequest)
         const routes = modelSelectionEnabled && hasDelegationModelRequest(modelRequest)
           ? ctx.get('subagentModelSelection')?.allowedRoutes()

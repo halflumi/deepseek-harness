@@ -13,6 +13,9 @@ import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
+// WODE-START
+import { wodeIsWorkspacePreset } from '@deepseek-ai/dsh-agent-preset-registry/display'
+// WODE-END
 
 /** Cold Session identity absent from persistence. */
 export class ApiSessionNotFound extends Error {}
@@ -261,6 +264,12 @@ export class ApiSessionAgentController {
    */
   async composeAgent(presetId: string | undefined): Promise<ApiSessionComposition> {
     const presets = this.ctx.get('agentPresets')
+// WODE-START
+    if (presets === undefined && presetId !== undefined && wodeIsWorkspacePreset(presetId)) {
+      const reason = 'Workspace agents require the agent-presets service'
+      throw new RemoteError('agent-preset/invalid', reason, { agentPreset: presetId, reason })
+    }
+// WODE-END
     if (presets === undefined) {
       return { setup: (agentCtx) => { installModelSelection(agentCtx) } }
     }

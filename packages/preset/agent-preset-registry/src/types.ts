@@ -1,5 +1,8 @@
 /** Client-safe payloads and event declarations owned by the agent-preset domain. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+// WODE-START
+export type WodePresetCatalogRequest = { readonly sessionId: SessionId } | { readonly workspacePath: string }
+// WODE-END
 
 /** Dictionary keys carrying one shipped preset's display copy. */
 export type BuiltInPresetCopyKey =
@@ -50,6 +53,9 @@ export interface AgentPresetRow {
 export interface AgentPresetRoster {
   /** Every current declaration, including activation failures. */
   readonly presets: readonly AgentPresetRow[]
+// WODE-START
+  readonly wodeDiagnostics?: readonly string[]
+// WODE-END
 }
 
 /** One preset's declared composition, rendered for reading. */

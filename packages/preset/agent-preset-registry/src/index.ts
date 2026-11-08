@@ -17,7 +17,13 @@ import { agentPresetProjectionDefinition } from './session.ts'
 import { auditRows, leakedServices, mountPreset, serviceForMount, type PresetMount } from './mount.ts'
 import { activeCompositionModules, definitionComposition, mountedCompositionRows, type AgentPresetComposition, type AgentPresetInspection } from './composition-inventory.ts'
 // WODE-START
-import { wodePresetFields, wodePresetMetadata, wodePresetScopeAccess, wodeRosterRow, type WodePresetScope } from './index-wode.ts'
+import type { WodePresetCatalogRequest } from './types.ts'
+import type {} from '@deepseek-ai/dsh-session-query'
+import type {} from '@deepseek-ai/dsh-working-directory'
+import { WodeWorkspacePresets, wodeCanonicalRoot, wodeParseWorkspaceRef } from './wode-workspace.ts'
+import { wodePackageBaseUrl } from '@deepseek-ai/cordis-plugin-loader'
+import { wodeIsWorkspacePreset } from './display.ts'
+import { wodePresetFields, wodePresetMetadata, wodePresetScopeAccess, wodeRosterRow, type WodePresetScope, wodeConfiguredPresets } from './index-wode.ts'
 // WODE-END
 
 export { agentPresetProjectionDefinition } from './session.ts'
@@ -70,11 +76,28 @@ export class AgentPresetRegistry extends TypertRemoteService {
   private readonly definitions = new Map<string, Definition>()
   private readonly generations = new Map<ScopeKey, Generation>()
   private readonly bindings = new WeakMap<ScopeKey, Binding>()
+// WODE-START
+  private readonly wodeWorkspaces: WodeWorkspacePresets<Definition>
+// WODE-END
   private readonly switches = new Map<string, Promise<unknown>>()
 
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'agentPresets')
     this.owner = ctx
+// WODE-START
+    this.wodeWorkspaces = new WodeWorkspacePresets(ctx, async (config, context, broken) => {
+      const record: Definition = { config, context, ready: Promise.resolve(), ...(broken === undefined ? {} : { broken }) }
+      if (broken === undefined) record.ready = this.activate(record)
+      await record.ready
+      return record
+    }, async (record) => {
+      await record.ready
+      if (record.generation !== undefined) {
+        record.generation.retired = true
+        await this.collect(record.generation)
+      }
+    })
+// WODE-END
   }
 
   protected async [Service.init](): Promise<void> {
@@ -87,7 +110,13 @@ export class AgentPresetRegistry extends TypertRemoteService {
   }
 
   /** Default preset for a subsequently created session. */
-  get defaultId(): string { return this.config.selectedDefault.get() ?? this.config.default }
+  get defaultId(): string {
+// WODE-START
+    const id = this.config.selectedDefault.get() ?? this.config.default
+    if (wodeIsWorkspacePreset(id)) throw new Error('Global default cannot use the reserved workspace: namespace')
+    return id
+// WODE-END
+  }
 
   /**
    * Read the preset recorded for a Session, including selections no longer in the roster.
@@ -104,6 +133,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
    */
   async register(definition: PresetDefinition): Promise<() => Promise<void>> {
     const context = this.ctx
+// WODE-START
+    if (wodeIsWorkspacePreset(definition.id)) throw new Error('Global presets cannot use the reserved workspace: namespace')
+// WODE-END
     if (!definition.id.trim()) throw new Error('Preset id must not be empty')
     if (this.definitions.has(definition.id)) throw new Error(`Duplicate agent preset: ${definition.id}`)
     const record: Definition = { config: definition, context, ready: Promise.resolve() }
@@ -131,6 +163,10 @@ export class AgentPresetRegistry extends TypertRemoteService {
       const problem = entryListProblem(record.config.plugins)
       if (problem !== undefined) throw new Error(problem)
       const context = scope.ctx.extend({ baseUrl: record.context.baseUrl })
+// WODE-START
+      const wodePackageBase = record.context[wodePackageBaseUrl]
+      if (wodePackageBase !== undefined) context[wodePackageBaseUrl] = wodePackageBase
+// WODE-END
       const mount = await mountPreset(context, record.config.id, record.config.plugins)
 // WODE-START
       const generation: Generation = { scope, key, mount, users: 0, retired: false, wodePreset: wodePresetMetadata(record.config) }
@@ -200,8 +236,26 @@ export class AgentPresetRegistry extends TypertRemoteService {
   /** Read every declared preset, including activation failures.
    * @returns Display metadata and loading diagnostics.
    */
-  async list(): Promise<AgentPreset[]> {
-    const rows = await Promise.all([...this.definitions.values()].map(async (record) => {
+// WODE-START
+  async list(workspacePath?: string): Promise<AgentPreset[]> {
+    return (await this.wodeListSnapshot(workspacePath)).presets
+  }
+
+  private async wodeListSnapshot(workspacePath?: string): Promise<{ presets: AgentPreset[]; diagnostics: readonly string[] }> {
+    const diagnostics: string[] = []
+    let locals: Awaited<ReturnType<typeof this.wodeWorkspaces.reconcile>> | undefined
+    if (workspacePath !== undefined) {
+      try {
+        locals = await this.wodeWorkspaces.reconcile(workspacePath)
+        diagnostics.push(...locals.diagnostics)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        diagnostics.push(`${workspacePath}: workspace directory not found`)
+      }
+    }
+    const records = [...this.definitions.values(), ...(locals?.records.values() ?? [])]
+// WODE-END
+    const rows = await Promise.all(records.map(async (record) => {
       const broken = await this.diagnostic(record)
       return {
         id: record.config.id,
@@ -214,24 +268,67 @@ export class AgentPresetRegistry extends TypertRemoteService {
 // WODE-END
       }
     }))
-    return rows.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id))
+// WODE-START
+    return { presets: rows.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.id.localeCompare(b.id)), diagnostics }
+// WODE-END
   }
 
   /** Read the selection roster.
    * @returns Current presets, each marked when it is the default.
    */
   @Remote('list')
-  async remoteExportList(): Promise<AgentPresetRoster> {
+// WODE-START
+  async remoteExportList(request?: WodePresetCatalogRequest): Promise<AgentPresetRoster> {
+// WODE-END
     const defaultId = this.defaultId
 // WODE-START
-    return { presets: (await this.list()).map(row => wodeRosterRow({ ...row, isDefault: row.id === defaultId })) }
+    const workspacePath = await this.wodeCatalogWorkspace(request)
+    const snapshot = await this.wodeListSnapshot(workspacePath)
+    return {
+      presets: snapshot.presets.map(row => wodeRosterRow({ ...row, isDefault: row.id === defaultId })),
+      ...(snapshot.diagnostics.length === 0 ? {} : { wodeDiagnostics: snapshot.diagnostics }),
+    }
 // WODE-END
   }
 
 // WODE-START
-  wodeDescribe(id: string): AgentPreset | undefined {
-    const record = this.definitions.get(id)
-    return record === undefined ? undefined : wodePresetMetadata(record.config)
+  private wodeAgentWorkspace(agent: Agent): string | undefined {
+    return this.owner.get('workingDirectory')?.get(agent.session) ?? agent.session.header.cwd
+  }
+
+  private async wodeCatalogWorkspace(request?: WodePresetCatalogRequest): Promise<string | undefined> {
+    if (request === undefined) return undefined
+    if ('workspacePath' in request) return request.workspacePath
+    const agent = this.owner.agents.get(request.sessionId)
+    if (agent !== undefined) return this.wodeAgentWorkspace(agent)
+    const query = this.owner.get('sessionQuery')
+    if (query === undefined) throw new Error('Session catalog requires a live Agent or sessionQuery')
+    using observation = await query.observeSession(request.sessionId)
+    return observation.projections?.values.workingDirectory ?? observation.header.cwd
+  }
+
+  async wodeValidateSelection(id: string | undefined, workspacePath: string | undefined): Promise<void> {
+    if (id === undefined || !wodeIsWorkspacePreset(id)) return
+    const { root } = wodeParseWorkspaceRef(id)
+    if (workspacePath !== undefined && await wodeCanonicalRoot(workspacePath) === root) return
+    throw new RemoteError('agent-preset/invalid', 'Workspace preset does not belong to the selected workspace',
+      { agentPreset: id, reason: 'Workspace preset does not belong to the selected workspace' })
+  }
+
+  private async wodeDefinitions(id: string): Promise<Map<string, Definition>> {
+    if (!wodeIsWorkspacePreset(id)) return this.definitions
+    try { return (await this.wodeWorkspaces.resolve(id)).records }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Map()
+      throw error
+    }
+  }
+
+  wodeResolveConfiguredPresets(ids: readonly string[], agent: Agent): Promise<ReadonlyMap<string, AgentPreset>> {
+    const composed = this.composedPreset(agent.ctx)
+    const workspacePath = composed !== undefined && wodeIsWorkspacePreset(composed)
+      ? wodeParseWorkspaceRef(composed).root : this.wodeAgentWorkspace(agent)
+    return wodeConfiguredPresets(ids, this.definitions, workspacePath, this.wodeWorkspaces, id => this.wodeDefinitions(id))
   }
 // WODE-END
 
@@ -241,11 +338,20 @@ export class AgentPresetRegistry extends TypertRemoteService {
    */
   async resolve(id?: string): Promise<AgentPreset> {
     const wanted = id ?? this.defaultId
-    const record = this.definitions.get(wanted)
+// WODE-START
+    const definitions = await this.wodeDefinitions(wanted)
+// WODE-END
+    const record = definitions.get(wanted)
     if (record === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`,
       { agentPreset: wanted, available: [...this.definitions.keys()] })
     const broken = await this.diagnostic(record)
-    return { id: wanted, ...(broken === undefined ? {} : { broken }) }
+// WODE-START
+    if (wodeIsWorkspacePreset(wanted) && broken !== undefined) throw new RemoteError('agent-preset/invalid', broken, { agentPreset: wanted, reason: broken })
+    return {
+      ...(wodeIsWorkspacePreset(wanted) ? wodePresetMetadata(record.config) : { id: wanted }),
+      ...(broken === undefined ? {} : { broken }),
+    }
+// WODE-END
   }
 
   /** Read one declaration's child plugin list as YAML, for viewing only.
@@ -269,12 +375,15 @@ export class AgentPresetRegistry extends TypertRemoteService {
 
   private async retain(id?: string): Promise<Generation> {
     const wanted = id ?? this.defaultId
+// WODE-START
+    const definitions = await this.wodeDefinitions(wanted)
+// WODE-END
     while (true) {
-      const record = this.definitions.get(wanted)
+      const record = definitions.get(wanted)
       if (record === undefined) throw new RemoteError('agent-preset/not-found', `Unknown agent preset: ${wanted}`,
         { agentPreset: wanted, available: [...this.definitions.keys()] })
       const broken = await this.diagnostic(record)
-      if (this.definitions.get(wanted) !== record) continue
+      if (definitions.get(wanted) !== record) continue
       const generation = record.generation
       if (broken !== undefined || generation === undefined) {
         const reason = broken as string
@@ -320,7 +429,9 @@ export class AgentPresetRegistry extends TypertRemoteService {
     const generation = await this.retain(id)
     try {
       await this.bind(ctx, generation)
-      return { id: generation.mount.presetId }
+// WODE-START
+      return wodeIsWorkspacePreset(generation.mount.presetId) ? generation.wodePreset : { id: generation.mount.presetId }
+// WODE-END
     } finally {
       generation.users--
       await this.collect(generation)
@@ -390,7 +501,11 @@ export class AgentPresetRegistry extends TypertRemoteService {
       if (boundary.openTurnStartSeq !== null || boundary.lastTurn > 0) {
         throw new RemoteError('agent-preset/locked', 'This session has already started', { sessionId: agent.id, agentPreset })
       }
-      const current = this.definitions.get(agentPreset)?.generation
+// WODE-START
+      await this.wodeValidateSelection(agentPreset, this.wodeAgentWorkspace(agent))
+      const definitions = await this.wodeDefinitions(agentPreset)
+      const current = definitions.get(agentPreset)?.generation
+// WODE-END
       if (current !== undefined && this.generationFor(agent.ctx) === current
         && this.agentPresetProjectionHandle.stateOf(agent.session) === agentPreset) return agentPreset
       const preset = await this.recompose(agent.ctx, agentPreset)
@@ -410,8 +525,8 @@ export class AgentPresetRegistry extends TypertRemoteService {
    */
 // WODE-START
   async acquireScope(id?: string): Promise<WodePresetScope> {
-// WODE-END
     const generation = await this.retain(id)
+// WODE-END
     let disposed = false
     return { key: generation.key, [Symbol.asyncDispose]: async () => {
       if (disposed) return

@@ -18,6 +18,9 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type { AgentPresetSettingsState } from './settings-store.ts'
 import { presetDisplayText } from './locales.ts'
 import css from './AgentPresetLabel.module.css'
+// WODE-START
+import { wodePresetDisplayId } from '@deepseek-ai/dsh-agent-preset-registry/display'
+// WODE-END
 
 /** Registration-side business face for the header label. */
 export interface AgentPresetLabelInjected {
@@ -59,10 +62,12 @@ export function AgentPresetLabel({
 
   const option = options.find(entry => entry.id === preset)
   const text = option === undefined ? undefined : presetDisplayText(option, t)
+// WODE-START
   return (
     <span className={css.label} title={text?.description ?? t('headerHint')}>
       <IconAgentPresetOutlineRegular size={14} className={css.icon} />
-      {text?.name ?? preset}
+      {text?.name ?? wodePresetDisplayId(preset)}
     </span>
   )
+// WODE-END
 }
