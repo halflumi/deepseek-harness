@@ -71,6 +71,9 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+// WODE-START
+import { wodePlatformBounds } from './wode-ui-scale.ts'
+// WODE-END
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -261,7 +264,9 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
-function createWindow(preload: string, show = false, primary = false): BrowserWindow {
+// WODE-START
+function createWindow(preload: string, show = false, primary = false, wodeUiScale = 1): BrowserWindow {
+// WODE-END
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -271,7 +276,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     ...(process.platform === 'win32' && primary ? {
       backgroundColor: chromeFallbackFill(),
       titleBarStyle: 'hidden' as const,
-      titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT, color: chromeFallbackFill(),
+// WODE-START
+      titleBarOverlay: { height: Math.round(WINDOWS_TITLEBAR_HEIGHT * wodeUiScale), color: chromeFallbackFill(),
+// WODE-END
         symbolColor: nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115' },
     } : {}),
     // hiddenInset places traffic lights inside the sidebar; sidebar vibrancy
@@ -293,6 +300,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       webSecurity: true,
       webviewTag: primary,
       devTools: true,
+// WODE-START
+      ...(wodeUiScale === 1 ? {} : { zoomFactor: wodeUiScale }),
+// WODE-END
     },
   })
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -380,6 +390,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 
 async function main(): Promise<void> {
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
+// WODE-START
+  const { wodeUiScale } = desktopSettings
+// WODE-END
   void pruneCrashReports(app.getPath('logs'))
   const journalDirectory = process.env.DSH_DESKTOP_UPDATE_JOURNAL_DIR
   const updateJournal = journalDirectory === undefined ? undefined : new DesktopUpdateJournal(journalDirectory, app.getVersion())
@@ -456,7 +469,9 @@ async function main(): Promise<void> {
   const currentMainWindow = (): BrowserWindow | undefined => mainWindow
   const ordinaryDialogs = new Set<AbortController>()
   const currentDialogWindow = (): BrowserWindow | undefined => welcomeWindow ?? mainWindow
-  const updateOverlays = new DesktopUpdateOverlays()
+// WODE-START
+  const updateOverlays = new DesktopUpdateOverlays(wodeUiScale)
+// WODE-END
   const updateDialog = new DesktopUpdateDialog(fileURLToPath(new URL('./preload-update-dialog.cjs', import.meta.url)), () => locale, updateOverlays)
   const isMandatory = (): boolean => mandatoryPolicy?.state.blocking === true
   const ordinaryMessageBox = async (options: UpdateDialogOptions,
@@ -876,11 +891,15 @@ async function main(): Promise<void> {
   ipcMain.handle(PLATFORM_IPC.open, (event, page: unknown, bounds: unknown) => {
     const owner = assertMainApplication(event)
     if (page !== 'usage' && page !== 'top-up') throw new Error('Invalid Platform page')
-    return platformView.open(owner, page, platformBounds(bounds))
+// WODE-START
+    return platformView.open(owner, page, wodePlatformBounds(bounds, owner.webContents.getZoomFactor(), platformBounds))
+// WODE-END
   })
   ipcMain.handle(PLATFORM_IPC.bounds, (event, bounds: unknown) => {
-    assertMainApplication(event)
-    platformView.setBounds(platformBounds(bounds))
+// WODE-START
+    const wodeOwner = assertMainApplication(event)
+    platformView.setBounds(wodePlatformBounds(bounds, wodeOwner.webContents.getZoomFactor(), platformBounds))
+// WODE-END
   })
   ipcMain.handle(PLATFORM_IPC.close, (event) => { assertMainApplication(event); platformView.close() })
   // Only the main window may synchronize its palette with the native material.
@@ -1329,7 +1348,9 @@ async function main(): Promise<void> {
     }
   }
   const createMainWindow = (): BrowserWindow => {
-    const window = createWindow(appPreload, false, true)
+// WODE-START
+    const window = createWindow(appPreload, false, true, wodeUiScale)
+// WODE-END
     mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)

@@ -25,6 +25,9 @@ type UpdateOwner = Pick<BrowserWindow, 'getContentBounds' | 'isDestroyed' | 'isF
 /** Tracks isolated update views and each owner's keyboard-blocking revision. */
 export class DesktopUpdateOverlays {
   private readonly inputs = new WeakMap<object, { revision: number; active: number; readonly blocked: boolean }>()
+// WODE-START
+  constructor(private readonly wodeUiScale = 1) {}
+// WODE-END
 
   /** @param parent - Product window. @returns Blocking state and attachment/release revision. */
   input(parent: Pick<BrowserWindow, 'isDestroyed'>): { readonly revision: number; readonly blocked: boolean } {
@@ -40,6 +43,9 @@ export class DesktopUpdateOverlays {
   create(parent: UpdateOwner, preload: string): DesktopUpdateOverlay {
     const view = new WebContentsView({ webPreferences: {
       preload, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true,
+// WODE-START
+      ...(this.wodeUiScale === 1 ? {} : { zoomFactor: this.wodeUiScale }),
+// WODE-END
     } })
     const ownerContents = parent.webContents
     const contents = view.webContents
@@ -48,7 +54,9 @@ export class DesktopUpdateOverlays {
     input.active++; input.revision++
     const resize = (): void => {
       const { width, height } = parent.getContentBounds()
-      const top = process.platform === 'win32' ? WINDOWS_TITLEBAR_HEIGHT : 0
+// WODE-START
+      const top = process.platform === 'win32' ? Math.round(WINDOWS_TITLEBAR_HEIGHT * this.wodeUiScale) : 0
+// WODE-END
       view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) })
     }
     const focus = (): void => {
