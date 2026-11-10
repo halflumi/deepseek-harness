@@ -209,6 +209,16 @@ export abstract class SessionPersistence extends Service {
    */
   abstract flush(): Promise<void>
 
+// WODE-START
+  wodeSupportsDelete(): boolean {
+    return false
+  }
+
+  wodeDelete(_id: SessionId): Promise<void> {
+    return Promise.reject(new Error('Session persistence backend does not support deletion'))
+  }
+// WODE-END
+
   /**
    * Observe one stored session without reading its event log or taking
    * ownership.

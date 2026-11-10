@@ -169,6 +169,9 @@ class FakeSessions implements ISessions {
   declare readonly scope: ISessions['scope']
   declare readonly scopeOf: ISessions['scopeOf']
   declare readonly sessionOf: ISessions['sessionOf']
+// WODE-START
+  readonly wodeDelete = vi.fn<ISessions['wodeDelete']>(async sessionId => ({ ok: true, value: { deletedSessionIds: [sessionId] } }))
+// WODE-END
 
   constructor(initial: SessionListState) {
     this.list = new MutableSource(initial)

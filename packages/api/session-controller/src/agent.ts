@@ -15,6 +15,9 @@ import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 // WODE-START
 import { wodeIsWorkspacePreset } from '@deepseek-ai/dsh-agent-preset-registry/display'
+import { WodeSessionDeletion } from './agent-wode.ts'
+import type { AgentHandle } from '@deepseek-ai/dsh-agent'
+import type { WodeSessionDeleteValue } from './types.ts'
 // WODE-END
 
 /** Cold Session identity absent from persistence. */
@@ -121,9 +124,16 @@ export class ApiSessionAgentController {
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly claims = new Map<SessionId, Promise<void>>()
   private readonly imageAdmissionChains = new WeakMap<Agent, Promise<void>>()
+// WODE-START
+  private readonly wodeDeletion: WodeSessionDeletion
+// WODE-END
 
   /** @param ctx - Host context carrying Agent, model, persistence, and Typert services. */
-  constructor(private readonly ctx: Context) {}
+  constructor(private readonly ctx: Context) {
+// WODE-START
+    this.wodeDeletion = new WodeSessionDeletion(ctx)
+// WODE-END
+  }
 
   /**
    * Configure Session and Agent lookups for Typert.
@@ -156,6 +166,21 @@ export class ApiSessionAgentController {
     return this.resolve(sessionId)
   }
 
+// WODE-START
+  wodeDelete(sessionId: SessionId): Promise<WodeSessionDeleteValue> {
+    if (this.resumes.has(sessionId) || this.claims.has(sessionId)) {
+      return Promise.reject(new RemoteError('session/agent-busy', 'Wait for this session to finish opening or changing, then try Delete again', {
+        reason: 'session activation or configuration is in progress',
+      }))
+    }
+    return this.wodeDeletion.wodeDelete(sessionId, operation => this.inOrder(sessionId, operation))
+  }
+
+  wodeCapture(sessionId: SessionId, operation: () => Promise<AgentHandle>): Promise<Agent> {
+    return this.wodeDeletion.wodeCapture(sessionId, operation)
+  }
+// WODE-END
+
   /**
    * Resolve one ordinary Session from an already-retained exact observation.
    * @param observation - Host-owned observation whose preparation stays pinned through setup.
@@ -169,6 +194,10 @@ export class ApiSessionAgentController {
     sessionId: SessionId,
     observation?: SessionObservation,
   ): Promise<ApiSessionAgentResult> {
+// WODE-START
+    const wodeUnavailable = this.wodeDeletion.wodeErrorFor(sessionId)
+    if (wodeUnavailable !== undefined) return { error: wodeUnavailable }
+// WODE-END
     const live = this.liveAgent(sessionId)
     if (live !== undefined) return live
     const attached = this.ctx.sessions.get(sessionId)
@@ -233,6 +262,9 @@ export class ApiSessionAgentController {
   async createSession(request: ApiSessionCreateRequest): Promise<ApiSessionCreated> {
     const named = request.sessionId
     if (named === undefined) return this.created(await this.createMinted(request.cwd, await this.composeAgent(request.agentPreset)))
+// WODE-START
+    this.wodeDeletion.wodeAssertAvailable(named)
+// WODE-END
     return this.inOrder(named, async () => this.created(await this.claim(named, request)))
   }
 
@@ -320,11 +352,13 @@ export class ApiSessionAgentController {
     if (published !== undefined && hasApiSessionSubagentOwner(published)) {
       throw new ApiSessionSubagentOwnership(sessionId)
     }
-    return (await this.ctx.agents.resume({
+// WODE-START
+    return this.wodeDeletion.wodeCapture(sessionId, () => this.ctx.agents.resume({
       resumeSessionId: sessionId,
       agentOptions: this.agentOptions(),
       setup: composition.setup,
-    })).agent
+    }))
+// WODE-END
   }
 
   private async inOrder<Value>(sessionId: SessionId, operation: () => Promise<Value>): Promise<Value> {
@@ -374,11 +408,13 @@ export class ApiSessionAgentController {
     if (!reusable) return this.createMinted(request.cwd, composition)
     this.assertPresetApplicable(sessionId, request.agentPreset)
     try {
-      return (await this.ctx.agents.resume({
+// WODE-START
+      return await this.wodeDeletion.wodeCapture(sessionId, () => this.ctx.agents.resume({
         resumeSessionId: sessionId,
         agentOptions: this.agentOptions(),
         setup: this.reuseSetup(composition),
-      })).agent
+      }))
+// WODE-END
     } catch (error: unknown) {
       if (error instanceof ApiSessionStartedSinceObserved) return this.createMinted(request.cwd, composition)
       if (!(error instanceof Error) || error.name !== 'SessionAlreadyOwnedError') throw error
@@ -449,7 +485,8 @@ export class ApiSessionAgentController {
     } catch (error: unknown) {
       throw new Error(`failed to ensure project directory "${cwd}": ${String(error)}`, { cause: error })
     }
-    return (await this.ctx.agents.create({
+// WODE-START
+    return this.wodeDeletion.wodeCapture(sessionId, async () => this.ctx.agents.create({
       sessionId,
       agentOptions: this.agentOptions(),
       meta: {
@@ -457,7 +494,8 @@ export class ApiSessionAgentController {
         ...(composition.agentPreset === undefined ? {} : { agentPreset: composition.agentPreset }),
       },
       setup: composition.setup,
-    })).agent
+    }))
+// WODE-END
   }
 
   /** The canonical spelling of a project directory, which new headers record; see SessionHeader.cwd. */

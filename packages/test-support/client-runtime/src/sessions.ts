@@ -315,7 +315,9 @@ export class TestSessions implements ISessions {
 
   /** Calls observed on the service-level face, newest last. */
   readonly calls: {
-    method: 'create' | 'refreshProjections' | 'refresh' | 'search' | 'fork'
+// WODE-START
+    method: 'create' | 'refreshProjections' | 'refresh' | 'search' | 'fork' | 'wodeDelete'
+// WODE-END
     args: unknown[]
   }[] = []
 
@@ -686,6 +688,13 @@ export class TestSessions implements ISessions {
     this.calls.push({ method: 'fork', args: [opts] })
     return Promise.resolve(opts.sessionId)
   }
+
+// WODE-START
+  wodeDelete(sessionId: SessionId): ReturnType<ISessions['wodeDelete']> {
+    this.calls.push({ method: 'wodeDelete', args: [sessionId] })
+    return Promise.resolve({ ok: true, value: { deletedSessionIds: [sessionId] } })
+  }
+// WODE-END
 
   /**
    * The session face of a fixture (typed view for assertions; fixture

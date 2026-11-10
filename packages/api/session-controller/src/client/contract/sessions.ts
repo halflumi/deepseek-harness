@@ -184,4 +184,7 @@ export interface ISessions {
    * @returns the live binding, or undefined without a retained generation.
    */
   binding(id: SessionId): SessionBinding | undefined
+// WODE-START
+  wodeDelete(sessionId: SessionId): Promise<RemoteResult<{ deletedSessionIds: readonly SessionId[] }>>
+// WODE-END
 }

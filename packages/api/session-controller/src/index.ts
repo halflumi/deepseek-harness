@@ -68,7 +68,9 @@ import type {
   SessionUpdateQueueRequest,
   SessionUpdateQueueValue,
 } from './types.ts'
-
+// WODE-START
+import type { WodeSessionDeleteRequest, WodeSessionDeleteValue } from './types.ts'
+// WODE-END
 
 export type * from './types.ts'
 export { ApiSessionNotFound } from './agent.ts'
@@ -285,6 +287,13 @@ export class SessionController extends TypertRemoteService {
   create(request: SessionCreateRequest): Promise<SessionCreateValue> {
     return this.commands.create(request)
   }
+
+// WODE-START
+  @Remote('wodeDelete')
+  wodeDelete(request: WodeSessionDeleteRequest): Promise<WodeSessionDeleteValue> {
+    return this.agents.wodeDelete(request.sessionId)
+  }
+// WODE-END
 
   /**
    * Select one Session-local model after explicitly resuming the Session; save the default in the background.

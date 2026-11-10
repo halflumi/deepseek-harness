@@ -123,7 +123,12 @@ export function apply(ctx: Context): void {
   const connection = ctx.get('connection') as ConnectionHandle
   const sessions = new ClientSessions(ctx, remotes)
   ctx.remote.$on('api-session/added', (summary) => { sessions.handleSessionAdded(summary) })
-  ctx.remote.$on('api-session/removed', (sessionId) => { sessions.handleSessionRemoved(sessionId) })
+// WODE-START
+  ctx.remote.$on('api-session/removed', (sessionId, wodePermanent) => {
+    if (wodePermanent) sessions.wodeHandleSessionDeleted(sessionId)
+    else sessions.handleSessionRemoved(sessionId)
+  })
+// WODE-END
   ctx.remote.$on('api-session/status', (sessionId, running) => {
     sessions.handleSessionStatus(sessionId, running)
   })

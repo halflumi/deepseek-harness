@@ -293,8 +293,18 @@ export class SubagentManager {
    * Stop every member of the selected subagent trees; ordinary members do not close a subagent tree.
    * @param parents - exact live subagent tree roots whose instances must stop.
    */
-  async drainDescendants(parents: readonly Agent[]): Promise<void> {
+// WODE-START
+  async drainDescendants(parents: readonly Agent[], wodeRequireIdle: boolean = false): Promise<void> {
+// WODE-END
     const roots = new Set(parents.filter(root => this.ctx.agents.get(root.id) === root && this.rootOf(root) === root))
+// WODE-START
+    if (wodeRequireIdle && (
+      [...roots].some(root => root.status !== 'idle')
+      || [...this.materializations].some(item => roots.has(item.root))
+      || [...this.resident.values()].some(item => roots.has(item.root)
+        && (item.kind === 'external' || item.handle.agent.status !== 'idle'))
+    )) throw new SubagentError('Stop running subagent work before deleting this session', 'WODE_SESSION_ACTIVE')
+// WODE-END
     for (const root of roots) this.closingRoots.add(root)
     const pending = [...this.materializations].filter(item => roots.has(item.root))
     for (const item of pending) item.controller.abort()

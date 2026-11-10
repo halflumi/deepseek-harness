@@ -81,6 +81,9 @@ export type SubagentErrorCode =
   | 'SUBAGENT_CONTROL_PROJECTIONS_UNAVAILABLE'
   /** Listing children needs the Session store. */
   | 'SUBAGENT_CONTROL_SESSION_STORE_UNAVAILABLE'
+// WODE-START
+  | 'WODE_SESSION_ACTIVE'
+// WODE-END
 
 /** Typed failure for the subagent seam; `code` is one {@link SubagentErrorCode}. */
 export class SubagentError extends HarnessError {

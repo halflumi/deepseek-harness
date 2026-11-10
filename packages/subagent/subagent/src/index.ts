@@ -417,11 +417,15 @@ export class SubagentRuntime extends TypertRemoteService {
    * @returns once all admitted startup and member cleanup have settled.
    * @throws an aggregate error after all branches settle when any failed.
    */
-  async drainDescendants(parents: readonly Agent[]): Promise<void> {
+// WODE-START
+  async drainDescendants(parents: readonly Agent[], wodeRequireIdle: boolean = false): Promise<void> {
+// WODE-END
     const manager = this.manager
     // An absent activation manager cannot own materialized children.
     if (manager === undefined) return
-    await manager.drainDescendants(parents)
+// WODE-START
+    await manager.drainDescendants(parents, wodeRequireIdle)
+// WODE-END
   }
 
   /**

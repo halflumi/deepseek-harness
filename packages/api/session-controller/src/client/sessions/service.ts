@@ -409,6 +409,17 @@ export class ClientSessions implements ISessions {
     this.manager.handleSessionAdded(summary)
   }
 
+// WODE-START
+  wodeDelete(sessionId: SessionId): Promise<RemoteResult<{ deletedSessionIds: readonly SessionId[] }>> {
+    return this.manager.wodeDelete(sessionId)
+  }
+
+  wodeHandleSessionDeleted(sessionId: SessionId): void {
+    this.manager.wodeHandleSessionDeleted(sessionId)
+    this.projectList()
+  }
+// WODE-END
+
   /**
    * Apply one remotely forwarded Session removal.
    * @param sessionId - removed Session identity.
