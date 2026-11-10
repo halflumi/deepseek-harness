@@ -290,7 +290,9 @@ export class SessionCommandController {
     const composition = await this.agents.composeAgent(this.agents.presetForObservation(source))
     try {
       const { provider, model } = this.ctx.agentDefaultModel.currentSelection()
-      await this.ctx.agents.create({
+// WODE-START
+      await this.agents.wodeCapture(childId, () => this.ctx.agents.create({
+// WODE-END
         sessionId: childId,
         seed,
         parentSource: { sessionId: request.sessionId, endSeq },
@@ -304,7 +306,9 @@ export class SessionCommandController {
         },
         agentOptions: { provider, model },
         setup: composition.setup,
-      })
+// WODE-START
+      }))
+// WODE-END
     } catch (error) {
       throw new RemoteError(
         'gateway/internal',

@@ -116,6 +116,9 @@ function fakeSessions(ctx: Context): {
     scopeOf: candidate => candidate === binding.ctx ? SESSION_ID : undefined,
     sessionOf: candidate => candidate === binding.ctx ? binding.session : undefined,
     binding: id => id === SESSION_ID ? binding : undefined,
+// WODE-START
+    wodeDelete: () => Promise.reject(new Error('unused fake Sessions operation')),
+// WODE-END
   }
   return { sessions, binding, retained }
 }

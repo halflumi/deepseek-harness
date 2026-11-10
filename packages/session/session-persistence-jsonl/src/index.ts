@@ -58,6 +58,10 @@ import {
   type PreparedJsonlMigration,
 } from './generation.ts'
 
+// WODE-START
+import { wodeDeleteSession } from './index-wode.ts'
+// WODE-END
+
 /** Logical JSONL history retained until its destination commits under write ownership. */
 interface LegacySessionSnapshot {
   readonly header: SessionHeader
@@ -426,6 +430,28 @@ export class JsonlSessionPersistence extends SessionPersistence {
   }
 
   // --- SessionPersistence service API ---
+
+// WODE-START
+  override wodeSupportsDelete(): boolean {
+    return true
+  }
+
+  override wodeDelete(id: SessionId): Promise<void> {
+    return wodeDeleteSession(
+      id,
+      this.tracker,
+      () => this.findLog(id),
+      dir => this.acquireLease(id, undefined, dir),
+      () => {
+        this.coldLogMemo.delete(id)
+        this.migrationPreparations.delete(id)
+        for (const [sourcePath, entry] of this.listedHeaders) {
+          if (entry.metadata?.header.id === id) this.listedHeaders.delete(sourcePath)
+        }
+      },
+    )
+  }
+// WODE-END
 
   /**
    * Create a new stored session and take its write ownership. The session is

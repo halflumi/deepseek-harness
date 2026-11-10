@@ -27,7 +27,10 @@
     "src/media-references.ts",
     "src/archived-session-gate.ts",
     "src/skill-catalog.ts",
-    "src/continuation.ts"
+    "src/continuation.ts",
+// WODE-START
+    "src/agent-wode.ts"
+// WODE-END
   ],
   "references": [
     {

@@ -112,6 +112,22 @@ export class SessionManager {
   private listInflight: Promise<void> | null = null
   /** Active list request's mutation log; its identity also fences completion after reconnect. */
   private listMutations: SessionListMutation[] | null = null
+// WODE-START
+  wodeDelete(sessionId: SessionId): Promise<RemoteResult<{ deletedSessionIds: readonly SessionId[] }>> {
+    return this.remote.session.wodeDelete({ sessionId })
+  }
+
+  wodeHandleSessionDeleted(sessionId: SessionId): void {
+    this.recordMutation({ kind: 'remove', sessionId })
+    this.addresses.delete(sessionId)
+    this.projectionStores.delete(sessionId)
+    this.engagedSessions.delete(sessionId)
+    this.projectionInflight.get(sessionId)?.controller.abort()
+    this.projectionInflight.delete(sessionId)
+    this.projectionLoads.delete(sessionId)
+    this.sessions.get(sessionId)?.handleRemoved()
+  }
+// WODE-END
   private readonly addresses = new Map<SessionId, SubagentAddress>()
   private readonly projectionLoads = new Map<SessionId, ProjectionLoad>()
   private readonly projectionInflight = new Map<SessionId, ProjectionInflight>()

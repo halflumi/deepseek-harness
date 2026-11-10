@@ -57,7 +57,9 @@ import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { registerSessionMenus } from './session-actions/context-menus.tsx'
-import { PinSessionRowButton } from './session-actions/PinSession.tsx'
+// WODE-START
+import { wodeInstallSessionDeletion } from './session-actions/wode-delete-session.tsx'
+// WODE-END
 import { SessionRenameDialog } from './session-actions/RenameSession.tsx'
 import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
@@ -403,9 +405,14 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
     markSession,
   })
+// WODE-START
+  const WodeDeleteRow = wodeInstallSessionDeletion(ctx, uiWorkspace, sessions)
+// WODE-END
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
-    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'pin', order: 200, locale: NS, inject: pinInjected }, PinSessionRowButton)
+// WODE-START
+    yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'wode-delete', order: 200 }, WodeDeleteRow)
+// WODE-END
   })
   // The surfaces the actions raise live in the frame-wide layer: they must
   // outlive the row menu the action sat in.

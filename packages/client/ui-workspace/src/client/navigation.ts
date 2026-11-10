@@ -40,6 +40,10 @@ export interface StartSessionOptions extends DraftInitializationOptions {
 
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
+// WODE-START
+  wodeDeleteSession(sessionId: SessionId): Promise<void>
+  wodeHandleSessionDeleted(sessionId: SessionId): void
+// WODE-END
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
@@ -392,6 +396,20 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     await this.workspaces.archiveSession(sessionId, options)
     if (this.mainReference?.sessionId === sessionId) this.clearMain()
   }
+
+// WODE-START
+  wodeHandleSessionDeleted(sessionId: SessionId): void {
+    if ((this.mainReference?.sessionId ?? this.selection.getSnapshot().sessionId) === sessionId) this.clearMain()
+  }
+
+  async wodeDeleteSession(sessionId: SessionId): Promise<void> {
+    const result = await this.sessions.wodeDelete(sessionId)
+    if (!result.ok) throw new Error(result.error.message)
+    const selected = this.mainReference?.sessionId ?? this.selection.getSnapshot().sessionId
+    if (selected !== undefined && result.value.deletedSessionIds.includes(selected)) this.clearMain()
+    await this.sessions.refresh()
+  }
+// WODE-END
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
     await this.workspaces.unarchiveSession(sessionId)
