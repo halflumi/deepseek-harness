@@ -666,6 +666,16 @@ export type SessionProjectionFrame =
   | { readonly type: 'ready' }
   | SessionProjectionChange
 
+// WODE-START
+export interface WodeSessionDeleteRequest {
+  readonly sessionId: SessionId
+}
+
+export interface WodeSessionDeleteValue {
+  readonly deletedSessionIds: readonly SessionId[]
+}
+// WODE-END
+
 declare module '@deepseek-ai/cordis' {
   interface Events {
     /**
@@ -680,7 +690,9 @@ declare module '@deepseek-ai/cordis' {
      * @mode emit
      * @param sessionId - removed Session identity.
      */
-    'api-session/removed'(sessionId: SessionId): void
+// WODE-START
+    'api-session/removed'(sessionId: SessionId, wodePermanent?: boolean): void
+// WODE-END
     /**
      * One Agent changed running state.
      * @mode emit

@@ -109,6 +109,18 @@ export class SessionProjectionCache extends Service {
 
   private table?: KvTable<SessionId, CheckpointRecord>
   private readonly dirty = new Map<Session, DirtyState>()
+// WODE-START
+  private readonly wodeDeleted = new Set<SessionId>()
+
+  wodeSuppressWrites(id: SessionId): void {
+    this.wodeDeleted.add(id)
+  }
+
+  async wodeDelete(id: SessionId): Promise<void> {
+    this.wodeDeleted.add(id)
+    await this.requireTable().delete(id)
+  }
+// WODE-END
 
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'sessionProjectionCache')
@@ -336,6 +348,9 @@ export class SessionProjectionCache extends Service {
     // the store, would leave the seed-derived values (the title) unreadable
     // on the cold list. The creation write captures the seed-derived cut.
     this.ctx.on('session/created', (session: Session) => {
+// WODE-START
+      this.wodeDeleted.delete(session.id)
+// WODE-END
       void this.flushSoft(session, 'create')
     })
 
@@ -388,6 +403,9 @@ export class SessionProjectionCache extends Service {
 
   /** Replace one session's stored record with its log identity and a detached snapshot of `rows`. */
   private async put(id: SessionId, identity: CheckpointIdentity, rows: ProjectionCheckpoint): Promise<void> {
+// WODE-START
+    if (this.wodeDeleted.has(id)) return
+// WODE-END
     const detached = snapshotJsonValue(rows)
     if (detached === undefined) {
       throw new TypeError('projection checkpoint is not losslessly JSON-serializable (a unit state violates the plain-JSON contract)')

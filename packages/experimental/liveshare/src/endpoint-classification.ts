@@ -257,6 +257,9 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'liveshareShares/testPublish': 'owner-only',
   'liveshareShares/testRelay': 'owner-only',
   'liveshareShares/updatePermissions': 'owner-only',
+// WODE-START
+  'session/wodeDelete': 'owner-only',
+// WODE-END
 } as const satisfies Readonly<Record<string, ViewerEndpointClass>>
 
 /**

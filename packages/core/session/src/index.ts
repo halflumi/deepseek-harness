@@ -1009,6 +1009,12 @@ export class SessionStore extends Service {
     return detach
   }
 
+// WODE-START
+  wodeDetach(sessionId: SessionId): void {
+    this.store.get(sessionId)?.detach()
+  }
+// WODE-END
+
   /** Remove one exact entered session and emit its paired disposal when announced. */
   private detachEntered(entry: SessionEntry): void {
     entry.detachRequested = false
