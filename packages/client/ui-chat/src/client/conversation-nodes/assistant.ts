@@ -382,3 +382,7 @@ export function registerAssistantConversationNode(ctx: Context): void {
     },
   })
 }
+
+// WODE-START
+export { hasVisibleContent as wodeHasVisibleAssistantContent }
+// WODE-END

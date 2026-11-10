@@ -9,6 +9,9 @@ import type {
   AssistantChatData, FinalAssistantChatData, TurnTailChatData,
 } from '../contract/chat-nodes.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode } from './common.ts'
+// WODE-START
+import { wodeHasVisibleAssistantContent } from './assistant.ts'
+// WODE-END
 
 declare module '../contract/chat-nodes.ts' {
   interface ChatNodeDataMap {
@@ -72,6 +75,9 @@ function tailData(context: ConversationNodeContext<TurnTailState>): TurnTailChat
     .filter((candidate): candidate is Readonly<AssistantChatData> => candidate !== undefined)
   const finalized = assistants
     .filter((candidate): candidate is Readonly<FinalAssistantChatData> => candidate.finalNode !== undefined)
+// WODE-START
+    .filter(candidate => wodeHasVisibleAssistantContent(candidate.blocks))
+// WODE-END
     .sort((left, right) => left.finalNode.seq - right.finalNode.seq)
   const closing = finalized.findLast(hasText) ?? null
   let latestTranscriptSeq = finalized.at(-1)?.finalNode.seq
