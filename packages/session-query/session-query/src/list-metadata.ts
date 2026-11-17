@@ -4,6 +4,9 @@ import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { z } from 'zod'
 import type { SessionListMetadata } from './types.ts'
+// WODE-START
+import { wodeAdvancesSessionActivity } from './list-metadata-wode.ts'
+// WODE-END
 
 const sessionListMetadataSchema: z.ZodType<SessionListMetadata> = z.object({
   blank: z.boolean(),
@@ -16,7 +19,9 @@ function applySessionListMetadata(
   event: SessionEvent,
 ): SessionListMetadata {
   const blank = state.blank && event.type !== 'turn/start'
-  const lastPromptAt = event.type === 'user/message' && event.data.source.kind === 'user'
+// WODE-START
+  const lastPromptAt = wodeAdvancesSessionActivity(event)
+// WODE-END
     ? event.time
     : state.lastPromptAt
   return blank === state.blank && lastPromptAt === state.lastPromptAt
