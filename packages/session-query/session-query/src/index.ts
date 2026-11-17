@@ -85,6 +85,9 @@ export {
 } from './filters.ts'
 export { assertSessionHeadersCompatible } from './sources.ts'
 export type { SessionObservation, SessionObservationOptions } from './observation.ts'
+// WODE-START
+export { wodeAdvancesSessionActivity } from './list-metadata-wode.ts'
+// WODE-END
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
