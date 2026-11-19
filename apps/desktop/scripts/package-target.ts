@@ -344,11 +344,18 @@ async function main(): Promise<void> {
   if (invocation.skipNotarization) {
     process.stdout.write('desktop package: skipping notarization and stapling; internal debugging only, not qualified for distribution or update publishing\n')
   }
-  const environment = target.platform === 'darwin' && invocation.unsigned
+// WODE-START
+  const wodeLocalUnsigned = invocation.unsigned
+    && (target.platform === 'darwin' || process.env.DSH_PACKAGING_PRESET === undefined)
+  const environment = wodeLocalUnsigned
+// WODE-END
     ? localMacOSPackageEnvironment()
     : loadDesktopPackageEnvironment(target.platform, process.env, APP_ROOT, {
       unsigned: invocation.unsigned, prepareOnly: invocation.prepareOnly,
     })
+// WODE-START
+  if (target.platform === 'win32' && wodeLocalUnsigned) environment.DSH_DESKTOP_APP_ID = 'com.deepseek.dsh'
+// WODE-END
   const productVersion = packageVersion(join(APP_ROOT, 'package.json'), 'desktop package')
   // Release settings come from the selected configuration files, so the version this run publishes is an
   // argument; the environment variable below only carries it to the child processes that build.
