@@ -41,6 +41,10 @@ import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
+// WODE-START
+import { WodeArchiveSection } from './WodeArchiveSection.tsx'
+import wodeArchiveCss from './WodeArchiveSection.module.css'
+// WODE-END
 
 /**
  * Column slide length (--ds-transition-duration-slow): rail-search focus waits it out —
@@ -994,8 +998,10 @@ export function WorkspaceBrowser({
     [archivedSessionIds, pinnedSessionIds],
   )
   const rowState = useMemo<SessionRowState>(
-    () => ({ ...orderState, archivedFilter }),
-    [orderState, archivedFilter],
+// WODE-START
+    () => ({ ...orderState, archivedFilter: 'default' }),
+    [orderState],
+// WODE-END
   )
   const flatMemberIds = useMemo(() => sessionMemberIds(list), [list])
   const orderedWorkspaces = useMemo(() => workspaces.map((workspace) => {
@@ -1364,9 +1370,18 @@ export function WorkspaceBrowser({
 
       {/* Always-mounted seat keeps the region's flex slot while the list
           itself is wide-only. */}
-      <div ref={wide ? bindScrollerRef : undefined} className={css.listArea} data-sidebar-list-area="">
-        {wide && (normalizedQuery !== ''
-          ? (
+      <div ref={wide ? bindScrollerRef : undefined} className={
+// WODE-START
+        clsx(css.listArea, wide && normalizedQuery === '' && wodeArchiveCss.browsingScroller)
+// WODE-END
+      } data-sidebar-list-area="">
+        {/*
+// WODE-START
+        */}
+        {wide && (normalizedQuery !== '' || archivedFilter !== 'only') && (normalizedQuery !== ''
+          ? /*
+// WODE-END
+          */ (
             <SearchResults
               usePanelInfo={usePanelInfo}
               useSessionAccess={useSessionAccess}
@@ -1438,6 +1453,22 @@ export function WorkspaceBrowser({
                 t={t}
               />
             ))}
+        {/*
+// WODE-START
+        */}
+        {wide && normalizedQuery === '' && <WodeArchiveSection
+          list={list} workspaces={workspaces} archivedSessionIds={archivedSessionIds}
+          archivedFilter={archivedFilter} setArchivedFilter={actions.setArchivedFilter}
+          batchSize={SESSION_WATERMARK_BASE} workspaceReady={workspaceReady}
+          revealSessionId={revealSessionId} onSessionRevealed={acknowledgeSessionReveal}
+          useSessionStatus={useSessionStatus} usePanelInfo={usePanelInfo}
+          useSessionAccess={useSessionAccess} onOpen={guardedOpen} onRenameRequest={requestSessionRename}
+          renderSlot={renderSlot} renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+          useContextMenuTarget={useContextMenuTarget} home={home} t={t}
+        />}
+        {/*
+// WODE-END
+        */}
       </div>
 
       {workspaceActionRequest !== null && <WorkspaceDialogs key={`${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`}
