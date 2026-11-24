@@ -25,6 +25,9 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'
+// WODE-START
+import wodeCss from './wode-archive-section.module.css'
+// WODE-END
 
 /** Sidebar-owned layout values needed by row copies mounted outside the sidebar. */
 const DRAG_PREVIEW_PROPERTIES = [
@@ -513,11 +516,17 @@ export function SearchResultItem({
 export function SessionNodeItem({
   node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuTarget,
   useContextMenu, onReveal, drag, home, useSessionAccess, t,
+// WODE-START
+  wodeWorkspaceLabel,
+// WODE-END
 }: {
   useContextMenu: WorkspaceBrowserProps['useContextMenu']
   renderFactorySlot: WorkspaceBrowserProps['renderFactorySlot']
   useContextMenuTarget: WorkspaceBrowserProps['useContextMenuTarget']
   node: SessionNode
+// WODE-START
+  wodeWorkspaceLabel?: string | undefined
+// WODE-END
   currentId: string | undefined
   now: number
   onOpen: (id: SessionNode['id']) => void
@@ -647,6 +656,13 @@ export function SessionNodeItem({
       >
         {title}
       </MarqueeText>
+      {/*
+// WODE-START
+      */}
+      {wodeWorkspaceLabel !== undefined && <span className={wodeCss.workspaceLabel} title={wodeWorkspaceLabel}>{wodeWorkspaceLabel}</span>}
+      {/*
+// WODE-END
+      */}
       {/* Blank rows have no first prompt, so neither trailing details nor
           actions for existing content are available. */}
       {!row.blank && (

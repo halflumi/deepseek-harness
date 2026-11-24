@@ -1,0 +1,51 @@
+.browsingScroller {
+  padding-bottom: 16px;
+}
+
+.browsingScroller > div > [role='tree'] {
+  padding-bottom: 0;
+}
+
+.browsingScroller > * + .archiveSection {
+  margin-top: 4px;
+}
+
+.header {
+  width: 100%;
+  border-block: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+.header:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.count {
+  flex: none;
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspaceLabel {
+  flex: 0 1 auto;
+  max-width: 35%;
+  margin-inline-end: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header svg {
+    transition: none;
+  }
+}
