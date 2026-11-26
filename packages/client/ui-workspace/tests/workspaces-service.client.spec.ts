@@ -1483,13 +1483,15 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.create).not.toHaveBeenCalled()
   })
 
-  it('clears a selected blank archived by a catalog update without reconnecting', () => {
+// WODE-START
+  it('keeps a selected blank open when archived by a catalog update without reconnecting', () => {
     const b = bench()
     b.uiWorkspace.openSession(sid('blank'))
     b.workspaces.list.set(workspaceState([workspace('a', [sid('blank')])], [sid('blank')]))
-    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
     expect(b.sessions.create).not.toHaveBeenCalled()
   })
+// WODE-END
 
   it('does not let a pending startup Workspace replace a manual Session selection', async () => {
     const created = Promise.withResolvers<SessionId>()
@@ -1593,15 +1595,17 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.retained[0]!.reference.sessionId).toBe(sid('saved'))
   })
 
-  it('clears a selected Session when an external archive snapshot arrives', () => {
+// WODE-START
+  it('keeps a selected Session open for read-only viewing when an external archive snapshot arrives', () => {
     const b = bench()
     b.uiWorkspace.openSession(sid('current'))
 
     b.workspaces.list.set(workspaceState([], [sid('current')]))
 
-    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
-    expect(b.selectPanel).toHaveBeenCalledTimes(2)
+    expect(b.sessions.retained[0]!.release).not.toHaveBeenCalled()
+    expect(b.selectPanel).toHaveBeenCalledTimes(1)
   })
+// WODE-END
 
   it('clears a selected Session after archiving it without an intervening snapshot', async () => {
     const b = bench()

@@ -448,7 +448,11 @@ export function SearchResultItem({
       className={clsx(css.searchResultRow, selected && css.selected, result.archived && css.archived)}
       role="treeitem"
       aria-selected={selected}
-      aria-description={result.archived ? t('toast.archivedNotOpenable') : undefined}
+      aria-description={
+// WODE-START
+        result.archived ? t('row.archived') : undefined
+// WODE-END
+      }
       onClick={() => { onOpen(result.id) }}
     >
       <span className={css.searchResultHeading}>
@@ -585,7 +589,11 @@ export function SessionNodeItem({
       )}
       role="treeitem"
       aria-selected={selected}
-      aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
+      aria-description={
+// WODE-START
+        row.archived ? t('row.archived') : undefined
+// WODE-END
+      }
       tabIndex={0}
 
       onClick={() => { onOpen(node.id) }}

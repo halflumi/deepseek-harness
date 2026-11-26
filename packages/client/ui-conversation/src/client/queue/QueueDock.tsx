@@ -14,6 +14,9 @@ import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { UserTextFacts } from '../index.ts'
 import { NS } from '../locales.ts'
+// WODE-START
+import { wodeIsSessionOrAncestorArchived } from '../contract/wode-archived.ts'
+// WODE-END
 import css from './QueueDock.module.css'
 
 const EMPTY_QUEUE = [] as const
@@ -103,7 +106,15 @@ export type QueueDockProps = PropsRuntime<'conversation.input.dock'> & QueueDock
  * collapsible count header; an empty queue renders nothing. Local queued submissions
  * show sending status and disabled actions until their Host queue rows arrive.
  */
-export function QueueDock({ useSession, useProjection, updateQueue, notify, loadImage, renderFactorySlot, t }: QueueDockProps) {
+// WODE-START
+export function QueueDock({
+  useSession, useSessions, useProjection, updateQueue, notify, loadImage, renderFactorySlot, t, useWorkspaces, sessionId,
+}: QueueDockProps) {
+  const wodeArchivedIds = useWorkspaces(s => s.archivedSessionIds)
+  const wodeSessionsById = useSessions(s => s.byId)
+  const wodeDirectParentId = useSession(s => s.subagent?.address.parentSessionId)
+  const wodeArchived = wodeIsSessionOrAncestorArchived(sessionId, wodeArchivedIds, wodeSessionsById, wodeDirectParentId)
+// WODE-END
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
   const queue = useMemo(() => {
@@ -123,16 +134,21 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
   }, [pendingSubmissions, queue])
   const rowCount = queue.length + pendingQueue.length
   const running = useSession(s => s.running)
-  const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable')
-  const [editing, setEditing] = useState<{ id: MessageId; text: string } | null>(null)
+// WODE-START
+  const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable') && !wodeArchived
+  const [wodeEditing, setEditing] = useState<{ id: MessageId; text: string } | null>(null)
+  const editing = queueMutable ? wodeEditing : null
+// WODE-END
   const [busy, setBusy] = useState<MessageId | null>(null)
   const [collapsed, setCollapsed] = useState(true)
   const listId = useId()
 
   useEffect(() => {
     if (rowCount === 0 && !collapsed) setCollapsed(true)
-    if (editing !== null && (!queueMutable || !queue.some(row => row.id === editing.id))) setEditing(null)
-  }, [collapsed, editing, queue, queueMutable, rowCount])
+// WODE-START
+    if (wodeEditing !== null && (!queueMutable || !queue.some(row => row.id === wodeEditing.id))) setEditing(null)
+  }, [collapsed, wodeEditing, queue, queueMutable, rowCount])
+// WODE-END
 
   if (rowCount === 0) return null
 
@@ -145,6 +161,9 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
     action: QueueAction,
     failure: string,
   ): Promise<boolean> => {
+// WODE-START
+    if (!queueMutable) return false
+// WODE-END
     setBusy(itemId)
     try {
       await updateQueue(itemId, action)
