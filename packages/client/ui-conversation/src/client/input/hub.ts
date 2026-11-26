@@ -27,6 +27,9 @@ import type { PopupDismissFace } from './facade.ts'
 import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
 import { readConversationDraft } from '../stores.ts'
+// WODE-START
+import { wodeInputArchived } from './hub-wode.ts'
+// WODE-END
 
 /** Structural command face for per-session popup resolution. */
 interface CommandFace {
@@ -399,6 +402,14 @@ export class InputHub implements SessionInputResolver {
   }
 
   private controller(actx: Context): InputTriggerController | undefined {
+// WODE-START
+    const wodeSession = this.sessions().sessionOf(actx)
+    if (wodeSession !== undefined && wodeInputArchived(
+      this.rootCtx,
+      wodeSession.sessionId,
+      wodeSession.getSnapshot().subagent?.address.parentSessionId,
+    )) return undefined
+// WODE-END
     if (this.sessions().sessionOf(actx) === undefined) return undefined
     const inputTriggers = this.rootCtx.get('inputTriggers') as InputTriggerServiceFace | undefined
     return inputTriggers?.sessionOf(actx)

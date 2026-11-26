@@ -65,6 +65,9 @@ import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
 import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
+// WODE-START
+import { wodeAllowArchivedViewing } from './wode-archived-viewing.ts'
+// WODE-END
 
 export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
 export type {
@@ -311,7 +314,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     undoArchive: unarchiveSession,
     showArchived: () => { viewInstance.actions.setArchivedFilter('show') },
     openForkSource: (sessionId: SessionId) => {
-      if (workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
+// WODE-START
+      if (!wodeAllowArchivedViewing && workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
+// WODE-END
         notify({ kind: 'archivedNotOpenable' })
         return
       }

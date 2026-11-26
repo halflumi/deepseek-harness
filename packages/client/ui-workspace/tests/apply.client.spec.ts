@@ -16,14 +16,14 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {
-  type ArchiveSessionInjected, menuOpenStateFactory, type PinSessionInjected,
+// WODE-START
+  type ArchiveSessionInjected, menuOpenStateFactory,
+// WODE-END
   type RowToastInjected, type SessionArchiveConfirmInjected, type SessionRenameDialogInjected,
   type WorkspaceViewStoreHandle,
 } from '../src/client/contract/slots.ts'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
-import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from '../src/client/session-actions/ArchiveSession.tsx'
-import { PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
-import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
+import { ArchiveSessionRowButton } from '../src/client/session-actions/ArchiveSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../src/client/contract/toast.ts'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
@@ -220,6 +220,10 @@ function sessionMenuActions(ctx: Context) {
     menu.select(id)
   }
   return {
+// WODE-START
+    pinSession: (sessionId: SessionId) => { select('session.pin/pin', sessionId) },
+    unpinSession: (sessionId: SessionId) => { select('session.pin/pin', sessionId) },
+// WODE-END
     forkSession: (sessionId: SessionId) => { select('session.fork/fork', sessionId) },
     requestSessionRename: (sessionId: SessionId, title: string) => { select('session.rename/rename', sessionId, title) },
     copySessionId: async (sessionId: SessionId) => { select('session.id/copy', sessionId); await settled() },
@@ -308,7 +312,9 @@ describe('ui-workspace apply', () => {
     // The row actions follow the browser's own declaration, whenever it lands.
     expect(after.slots.entries(MENU_ITEM)).toHaveLength(0)
     expect(after.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(after.slots.entries('shell.overlay')).toHaveLength(3)
+// WODE-START
+    expect(after.slots.entries('shell.overlay')).toHaveLength(4)
+// WODE-END
   })
 
   it('declares the two Session row lists and registers the shipped actions and overlay surfaces into them', async () => {
@@ -327,15 +333,19 @@ describe('ui-workspace apply', () => {
     const rows = (key: RowListName) => b.slots.entries(key)
       .map(registration => [registration.options.id, registration.options.order, registration.component, registration.locale])
     expect(rows(MENU_ITEM)).toEqual([])
-    expect(rows(ROW_ACTION)).toEqual([
-      ['archive', 100, ArchiveSessionRowButton, 'workspace'],
-      ['pin', 200, PinSessionRowButton, 'workspace'],
+// WODE-START
+    expect(rows(ROW_ACTION).map(([id, order, , locale]) => [id, order, locale])).toEqual([
+      ['archive', 100, 'workspace'],
+      ['wode-delete', 200, undefined],
     ])
-    expect(rows('shell.overlay')).toEqual([
-      ['workspace.session-rename', undefined, SessionRenameDialog, 'workspace'],
-      ['workspace.session-archive', undefined, SessionArchiveConfirmDialog, 'workspace'],
-      ['workspace.row-toast', undefined, RowActionToast, undefined],
+    expect(rows(ROW_ACTION)[0]?.[2]).toBe(ArchiveSessionRowButton)
+    expect(rows('shell.overlay').map(([id, order, , locale]) => [id, order, locale])).toEqual([
+      ['workspace.wode-session-delete', undefined, undefined],
+      ['workspace.session-rename', undefined, 'workspace'],
+      ['workspace.session-archive', undefined, 'workspace'],
+      ['workspace.row-toast', undefined, undefined],
     ])
+// WODE-END
     // Only archive notice entries share the browser's viewing store.
     const browser = b.slots.entries('sidebar.workspaces')[0]!
     expect(browser.store).toBeDefined()
@@ -356,9 +366,9 @@ describe('ui-workspace apply', () => {
       expect(registration.store).toBeUndefined()
     }
     // Each share raises its own notices inside its callbacks.
-    for (const id of ['pin', 'archive']) {
-      expect(faceOf(entry(b.slots, ROW_ACTION, id))).not.toHaveProperty('notify')
-    }
+// WODE-START
+    expect(faceOf(entry(b.slots, ROW_ACTION, 'archive'))).not.toHaveProperty('notify')
+// WODE-END
   })
 
   it('marks cold Sessions silently and reports only failed writes', async () => {
@@ -464,32 +474,27 @@ describe('ui-workspace apply', () => {
     expect(browser).not.toHaveProperty('dismissForkError')
   })
 
-  it('derives the pinned and archived Sets from the Workspace snapshot, rebuilt only when it changes', async () => {
+  it('derives the archived Set from the Workspace snapshot, rebuilt only when it changes', async () => {
     const b = await bench()
     b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two'])], [sid('two')], [sid('one')]))
     declare(b.slots, 'sidebar.workspaces')
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
-    const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
-    const pinButton = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
+// WODE-START
     const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
-    const pinned = pin.hooks.pinned.getSnapshot()
-    const archived = pin.hooks.archived.getSnapshot()
-    expect(pinned).toEqual(new Set(['one']))
+    const archive2 = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
+    const archived = archive.hooks.archived.getSnapshot()
     expect(archived).toEqual(new Set(['two']))
-    // One source per set, shared by every entry and held while the snapshot stands.
-    expect(pin.hooks.pinned.getSnapshot()).toBe(pinned)
-    expect(pinButton.hooks.pinned.getSnapshot()).toBe(pinned)
     expect(archive.hooks.archived.getSnapshot()).toBe(archived)
-    // Subscriptions ride the Workspace Controller's list source.
+    expect(archive2.hooks.archived.getSnapshot()).toBe(archived)
     const listener = vi.fn()
-    const unsubscribe = pin.hooks.pinned.subscribe(listener)
+    const unsubscribe = archive.hooks.archived.subscribe(listener)
     expect(b.workspacesSubscribe).toHaveBeenCalledWith(listener)
     unsubscribe()
 
     b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two'])], [], [sid('one'), sid('two')]))
-    expect(pin.hooks.pinned.getSnapshot()).toEqual(new Set(['one', 'two']))
-    expect(pin.hooks.pinned.getSnapshot()).not.toBe(pinned)
     expect(archive.hooks.archived.getSnapshot()).toEqual(new Set())
+    expect(archive.hooks.archived.getSnapshot()).not.toBe(archived)
+// WODE-END
   })
 
   it('pins through the navigation service, which fronts the Session in its group and the flat list of the browser view', async () => {
@@ -502,8 +507,10 @@ describe('ui-workspace apply', () => {
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
 
-    const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
-    pin.pinSession(sid('three'))
+// WODE-START
+    const menu = sessionMenuActions(b.ctx)
+    menu.pinSession(sid('three'))
+// WODE-END
     expect(b.pinSession).toHaveBeenCalledWith('three')
     await vi.waitFor(() => {
       expect(view.getSnapshot().sessionOrderByAccount).toEqual({
@@ -512,21 +519,22 @@ describe('ui-workspace apply', () => {
         [FLAT_SESSION_ORDER_KEY]: ['three', 'one', 'two'],
       })
     })
-    // The saved positions lead without leaving Last updated, and a successful pin raises no notice.
     expect(view.getSnapshot().orderBy).toBe('updated')
     expect(toast.hooks.toast.getSnapshot()).toBeNull()
 
-    // The hover button's face is the same behavior.
-    const pinButton = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
-    pinButton.pinSession(sid('one'))
+// WODE-START
+    menu.pinSession(sid('one'))
+// WODE-END
     expect(b.pinSession).toHaveBeenLastCalledWith('one')
     await vi.waitFor(() => {
       expect(view.getSnapshot().sessionOrderByAccount.alpha).toEqual(['one', 'three', 'two'])
     })
 
-    // Unpin leaves the saved orders as they are.
     const before = view.getSnapshot().sessionOrderByAccount
-    pin.unpinSession(sid('one'))
+// WODE-START
+    b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'three'])], [], [sid('one')]))
+    menu.unpinSession(sid('one'))
+// WODE-END
     expect(b.unpinSession).toHaveBeenCalledWith('one')
     await settled()
     expect(view.getSnapshot().sessionOrderByAccount).toBe(before)
@@ -541,13 +549,16 @@ describe('ui-workspace apply', () => {
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
     const view = viewInstance(b.slots)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
-    const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
+// WODE-START
+    const menu = sessionMenuActions(b.ctx)
 
     b.pinSession.mockRejectedValueOnce(new Error('pin wire down'))
-    pin.pinSession(sid('one'))
+    menu.pinSession(sid('one'))
     await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'pinFailed', seq: 1 }) })
+    b.setWorkspaces(workspaceState([workspace('alpha', ['one'])], [], [sid('one')]))
     b.unpinSession.mockRejectedValueOnce(new Error('unpin wire down'))
-    pin.unpinSession(sid('one'))
+    menu.unpinSession(sid('one'))
+// WODE-END
     await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'unpinFailed', seq: 2 }) })
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
   })
@@ -780,8 +791,9 @@ describe('ui-workspace apply', () => {
     expect(b.fork).toHaveBeenCalledOnce()
   })
 
+// WODE-START
   it.each(['before the notice', 'after the notice'] as const)(
-    'keeps a fork source archived %s closed when its Toast action requests opening', async (timing) => {
+    'opens an archived fork source %s when its Toast action requests opening', async (timing) => {
       const b = await bench()
       onTestFinished(() => b.ctx.fiber.dispose())
       b.setSessions(sessionState([summary('source', 1)]))
@@ -804,12 +816,13 @@ describe('ui-workspace apply', () => {
       ;(faceOf(b.slots.entries('workspace.toast').find(row => row.options.key === 'forkRequiresOpen')!) as ToastDisplayInjected<'forkRequiresOpen'>)
         .display({ kind: 'forkRequiresOpen', sessionId: sid('source'), seq: 1 }, b.locale.bind('workspace'), toast.dismissToast).actions![0]!.onClick()
 
-      expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedNotOpenable', seq: 2 })
-      expect(b.retain).not.toHaveBeenCalled()
+      expect(toast.hooks.toast.getSnapshot()).toBeNull()
+      expect(b.retain).toHaveBeenCalledExactlyOnceWith('source', { source: 'mainView', facets: { conversation: true } })
       expect(b.fork).toHaveBeenCalledOnce()
-      expect(b.selectPanel).not.toHaveBeenCalled()
+      expect(b.selectPanel).toHaveBeenCalledExactlyOnceWith(null)
     },
   )
+// WODE-END
 
   it('forks opened read-only subagent history without selecting its child', async () => {
     const b = await bench()
@@ -967,7 +980,9 @@ describe('ui-workspace apply', () => {
     await fiber.await()
     expect(b.slots.entries(MENU_ITEM)).toHaveLength(0)
     expect(b.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(b.slots.entries('shell.overlay')).toHaveLength(3)
+// WODE-START
+    expect(b.slots.entries('shell.overlay')).toHaveLength(4)
+// WODE-END
     await fiber.dispose()
     expect(b.slots.entries('sidebar.workspaces')).toHaveLength(0)
     expect(b.slots.entries('conversation.hero.workspace')).toHaveLength(0)

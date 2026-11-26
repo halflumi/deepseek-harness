@@ -491,6 +491,9 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       const conversation = concreteConversation(ctx)
       const shell = inputHub.shell(sessionId)
       const inputTriggers = inputHub.inputTriggers(sessionId)
+// WODE-START
+      shell.refreshLexiconSubscription()
+// WODE-END
       const bridge = hostPathBridge()
       return {
         registerFileIntake: fileIntake,

@@ -1284,7 +1284,8 @@ describe('WorkspaceBrowser', () => {
       .toEqual(['c', 'a', 'b'])
   })
 
-  it.each(['show', 'only'] as const)('does not open an archived row in the %s filter; it raises the not-openable notice instead', (filter) => {
+// WODE-START
+  it.each(['show', 'only'] as const)('opens an archived row in the %s filter from the bottom Archived section', (filter) => {
     const open = vi.fn()
     const notifyArchivedNotOpenable = vi.fn()
     const b = mount({
@@ -1294,20 +1295,21 @@ describe('WorkspaceBrowser', () => {
       notifyArchivedNotOpenable,
     })
     act(() => { b.store.actions.setArchivedFilter(filter) })
-    fireEvent.click(screen.getByText('alpha'))
-    fireEvent.click(screen.getByText('gone'))
-    expect(open).not.toHaveBeenCalled()
-    expect(notifyArchivedNotOpenable).toHaveBeenCalledOnce()
-    expect(screen.getByText('gone').closest('[role="treeitem"]')?.getAttribute('aria-description'))
-      .toBe('已归档对话暂时无法查看，请取消归档后查看')
+    const archivedTree = screen.getByRole('tree', { name: 'Archived' })
+    const row = within(archivedTree).getByRole('treeitem')
+    fireEvent.click(row)
+    expect(open).toHaveBeenCalledExactlyOnceWith('gone')
+    expect(notifyArchivedNotOpenable).not.toHaveBeenCalled()
+    expect(row.getAttribute('aria-description')).toBe('已归档')
   })
 
-  it('does not open an archived search result or clear its query; it raises the not-openable notice instead', async () => {
+  it('opens an archived search result, clears its query, and reveals older archived rows beyond the batch watermark', async () => {
     const open = vi.fn()
     const notifyArchivedNotOpenable = vi.fn()
+    const ids = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'gone'] as const
     const b = mount({
-      useSessions: hook(sessionState([summary('gone', 1)])),
-      useWorkspaces: hook(workspaceState([workspace('alpha', ['gone'])], [sid('gone')])),
+      useSessions: hook(sessionState(ids.map((id, idx) => summary(id, 100 - idx)))),
+      useWorkspaces: hook(workspaceState([workspace('alpha', [...ids])], ids.map(id => sid(id)))),
       open,
       notifyArchivedNotOpenable,
     })
@@ -1317,12 +1319,14 @@ describe('WorkspaceBrowser', () => {
     fireEvent.change(input, { target: { value: 'gone' } })
     await act(async () => { await Promise.resolve() })
     const row = within(screen.getByRole('tree', { name: '搜索结果' })).getByRole('treeitem')
+    expect(row.getAttribute('aria-description')).toBe('已归档')
     fireEvent.click(row)
-    expect(open).not.toHaveBeenCalled()
-    expect(notifyArchivedNotOpenable).toHaveBeenCalledOnce()
-    expect(row.getAttribute('aria-description')).toBe('已归档对话暂时无法查看，请取消归档后查看')
-    expect((input as HTMLInputElement).value).toBe('gone')
+    expect(open).toHaveBeenCalledExactlyOnceWith('gone')
+    expect(notifyArchivedNotOpenable).not.toHaveBeenCalled()
+    const archivedTree = screen.getByRole('tree', { name: 'Archived' })
+    expect(within(archivedTree).getByText('gone')).toBeTruthy()
   })
+// WODE-END
 
   it('offers unarchive on archived search results only', async () => {
     const unarchiveSession = vi.fn(async () => {})

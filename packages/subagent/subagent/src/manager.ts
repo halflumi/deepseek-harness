@@ -669,11 +669,21 @@ export class SubagentManager {
     options: Pick<ChildDeliveryOptions, 'delivery' | 'source' | 'signal'>,
   ): Promise<MessageId> {
     options.signal.throwIfAborted()
-    let root = this.resident.get(childId)?.root
+    const resident = this.resident.get(childId)
+    let root = resident?.root
+// WODE-START
+    let wodeAncestors: readonly SessionId[] = resident?.ancestors ?? []
+// WODE-END
     if (root === undefined) {
       using source = await this.observeContinuation(childId, options.signal)
-      ;({ root } = await this.resolveCreationAncestry(source, options.signal))
+      ;({ root, ancestors: wodeAncestors } = await this.resolveCreationAncestry(source, options.signal))
     }
+// WODE-START
+    const wodeArchived = this.ctx.get('workspaceRegistry')?.archivedSessionIds
+    if (wodeArchived !== undefined && [childId, ...wodeAncestors].some(id => wodeArchived.includes(id))) {
+      throw new SubagentError('subagent belongs to an archived session', 'CONTINUATION_UNAVAILABLE')
+    }
+// WODE-END
     return this.deliverToMember(root, childId, content, options)
   }
 
@@ -1182,6 +1192,7 @@ export class SubagentManager {
         activation.childId, agentAddress(activation.path, activation.childId), terminal,
         activation.kind === 'local', activation.kind === 'local' && activation.omitClosingText,
       )
+
       if (this.closingTeardownFor(parent) !== undefined) {
         parent.inject(message)
         return

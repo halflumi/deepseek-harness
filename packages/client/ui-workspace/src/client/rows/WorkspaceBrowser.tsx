@@ -44,6 +44,7 @@ import css from './WorkspaceBrowser.module.css'
 // WODE-START
 import { WodeArchiveSection } from './wode-archive-section.tsx'
 import wodeArchiveCss from './wode-archive-section.module.css'
+import { wodeAllowArchivedViewing } from '../wode-archived-viewing.ts'
 // WODE-END
 
 /**
@@ -976,7 +977,9 @@ export function WorkspaceBrowser({
   // Archived sessions are not openable: the row stays visible under the
   // filter but a click explains instead of navigating.
   const guardedOpen = (sessionId: SessionId): void => {
-    if (archivedSessionIds.includes(sessionId)) {
+// WODE-START
+    if (!wodeAllowArchivedViewing && archivedSessionIds.includes(sessionId)) {
+// WODE-END
       notifyArchivedNotOpenable()
       return
     }
@@ -1132,7 +1135,9 @@ export function WorkspaceBrowser({
   const workspaceActionRequest = useWorkspaceActionRequest(value => value)
 
   const openSearchResult = (sessionId: SessionId): void => {
-    if (archivedSessionIds.includes(sessionId)) {
+// WODE-START
+    if (!wodeAllowArchivedViewing && archivedSessionIds.includes(sessionId)) {
+// WODE-END
       notifyArchivedNotOpenable()
       return
     }
