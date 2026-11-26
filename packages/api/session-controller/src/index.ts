@@ -234,6 +234,15 @@ export class SessionController extends TypertRemoteService {
     const sessionId = observation.header.id
     const task = (async () => {
       using ownedObservation = observation
+// WODE-START
+      const wodeArchived = this.ctx.get('workspaceRegistry')?.archivedSessionIds
+      if (wodeArchived !== undefined && (
+        wodeArchived.includes(sessionId)
+        || (ownedObservation.header.origin === 'subagent'
+          && ownedObservation.header.parentSession !== undefined
+          && wodeArchived.includes(ownedObservation.header.parentSession))
+      )) return
+// WODE-END
       const result = await this.agents.resolveObservedAgent(ownedObservation)
       if ('error' in result) this.ctx.emit('api-session/error', sessionId, result.error.message)
     })().catch((error: unknown) => {

@@ -26,6 +26,9 @@ import type { RowToast } from './contract/slots.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { RecentSessionViews } from './recent-views.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
+// WODE-START
+import { wodeAllowArchivedViewing } from './wode-archived-viewing.ts'
+// WODE-END
 
 interface MainSelection {
   readonly sessionId?: SessionId
@@ -459,7 +462,9 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     let initial: 'waiting' | 'connecting' | 'done' = 'waiting'
     const reconcile = (): void => {
       if (this.lifetime.signal.aborted) return
-      if (this.clearArchivedCurrent()) return
+// WODE-START
+      if (!wodeAllowArchivedViewing && this.clearArchivedCurrent()) return
+// WODE-END
       if (initial !== 'waiting' || this.restorationNavigation?.aborted === true) return
       const workspace = this.workspaces.list.getSnapshot()
       const sessions = this.sessions.list.getSnapshot()

@@ -14,6 +14,9 @@ import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { UserTextFacts } from '../index.ts'
 import { NS } from '../locales.ts'
+// WODE-START
+import { wodeIsSessionOrAncestorArchived } from '../contract/wode-archived.ts'
+// WODE-END
 import css from './QueueDock.module.css'
 
 const EMPTY_QUEUE = [] as const
@@ -103,7 +106,15 @@ export type QueueDockProps = PropsRuntime<'conversation.input.dock'> & QueueDock
  * collapsible count header; an empty queue renders nothing. Local queued submissions
  * show sending status and disabled actions until their Host queue rows arrive.
  */
-export function QueueDock({ useSession, useProjection, updateQueue, notify, loadImage, renderFactorySlot, t }: QueueDockProps) {
+// WODE-START
+export function QueueDock({
+  useSession, useSessions, useProjection, updateQueue, notify, loadImage, renderFactorySlot, t, useWorkspaces, sessionId,
+}: QueueDockProps) {
+  const wodeArchivedIds = useWorkspaces(s => s.archivedSessionIds)
+  const wodeSessionsById = useSessions(s => s.byId)
+  const wodeDirectParentId = useSession(s => s.subagent?.address.parentSessionId)
+  const wodeArchived = wodeIsSessionOrAncestorArchived(sessionId, wodeArchivedIds, wodeSessionsById, wodeDirectParentId)
+// WODE-END
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
   const queue = useMemo(() => {
@@ -123,7 +134,9 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
   }, [pendingSubmissions, queue])
   const rowCount = queue.length + pendingQueue.length
   const running = useSession(s => s.running)
-  const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable')
+// WODE-START
+  const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable') && !wodeArchived
+// WODE-END
   const [editing, setEditing] = useState<{ id: MessageId; text: string } | null>(null)
   const [busy, setBusy] = useState<MessageId | null>(null)
   const [collapsed, setCollapsed] = useState(true)
@@ -145,6 +158,9 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
     action: QueueAction,
     failure: string,
   ): Promise<boolean> => {
+// WODE-START
+    if (!queueMutable) return false
+// WODE-END
     setBusy(itemId)
     try {
       await updateQueue(itemId, action)
@@ -196,45 +212,48 @@ export function QueueDock({ useSession, useProjection, updateQueue, notify, load
               <li key={row.id} className={css.row}>
                 {/* Single-item strip has no count header, so the row itself carries the queue glyph. */}
                 {rowCount === 1 && <span className={css.lead} aria-hidden><IconQueueOutlineRegular /></span>}
-                {editing?.id === row.id
-                  ? (
-                    <InlineEditor
-                      value={editing.text}
-                      label={t('queue.edit')}
-                      onChange={(text) => { setEditing({ id: row.id, text }) }}
-                      onSave={() => { void saveEdit() }}
-                      onCancel={() => { setEditing(null) }}
-                    />
-                  )
-                  : (
-                    <>
-                      {attachments.length > 0 && (
-                        <span className={css.attachments}>
-                          {attachments.map((item, index) => item.type === 'image'
-                            ? (
-                              <QueueThumb
-                                key={`${item.attachment.attachmentId}:${index}`}
-                                attachment={item.attachment}
-                                loadImage={loadImage}
-                                label={t('queue.image')}
-                              />
-                            )
-                            : (
-                              <QueueFile
-                                key={`${item.attachment.attachmentId}:${item.attachment.name}:${index}`}
-                                attachment={item.attachment}
-                                label={t('queue.file', { name: item.attachment.name })}
-                              />
-                            ))}
-                        </span>
-                      )}
-                      <span className={css.preview}>{renderFactorySlot('conversation.user.text', {
-                        text: extractTextContent(row.content),
-                        facts: QUEUE_TEXT_FACTS,
-                        interactive: false, ellipsis: true,
-                      })}</span>
-                    </>
-                  )}
+                {
+// WODE-START
+                  queueMutable && editing?.id === row.id
+// WODE-END
+                    ? (
+                      <InlineEditor
+                        value={editing.text}
+                        label={t('queue.edit')}
+                        onChange={(text) => { setEditing({ id: row.id, text }) }}
+                        onSave={() => { void saveEdit() }}
+                        onCancel={() => { setEditing(null) }}
+                      />
+                    )
+                    : (
+                      <>
+                        {attachments.length > 0 && (
+                          <span className={css.attachments}>
+                            {attachments.map((item, index) => item.type === 'image'
+                              ? (
+                                <QueueThumb
+                                  key={`${item.attachment.attachmentId}:${index}`}
+                                  attachment={item.attachment}
+                                  loadImage={loadImage}
+                                  label={t('queue.image')}
+                                />
+                              )
+                              : (
+                                <QueueFile
+                                  key={`${item.attachment.attachmentId}:${item.attachment.name}:${index}`}
+                                  attachment={item.attachment}
+                                  label={t('queue.file', { name: item.attachment.name })}
+                                />
+                              ))}
+                          </span>
+                        )}
+                        <span className={css.preview}>{renderFactorySlot('conversation.user.text', {
+                          text: extractTextContent(row.content),
+                          facts: QUEUE_TEXT_FACTS,
+                          interactive: false, ellipsis: true,
+                        })}</span>
+                      </>
+                    )}
                 {queueMutable && <div className={css.actions}>
                   {editing?.id === row.id
                     ? (

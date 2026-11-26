@@ -3,6 +3,9 @@ import clsx from 'clsx'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
+// WODE-START
+import { wodeIsSessionOrAncestorArchived } from '../contract/wode-archived.ts'
+// WODE-END
 import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import css from './ConversationRoot.module.css'
 
@@ -34,6 +37,15 @@ export function ConversationContent(props: ConversationContentProps) {
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
+// WODE-START
+  const wodeSessionsById = useSessions(s => s.byId)
+  const wodeArchived = wodeIsSessionOrAncestorArchived(
+    sessionId,
+    workspaces.archivedSessionIds,
+    wodeSessionsById,
+    session?.subagent?.address.parentSessionId,
+  )
+// WODE-END
   // A plugin this package cannot import (ui-model-selection) says this session cannot
   // send; its reason is already localized by whoever raised it.
   const composerBlock = useComposerBlock(block => block)
@@ -165,7 +177,9 @@ export function ConversationContent(props: ConversationContentProps) {
   // one disabled textarea, never a second tree. The no-workspace state wins
   // when both hold — picking a workspace is the earlier prerequisite.
   const blocked = !inert && composerBlock !== undefined
-  const inputBar = renderSlot('conversation.composer.bar', {
+// WODE-START
+  const inputBar = wodeArchived ? null : renderSlot('conversation.composer.bar', {
+// WODE-END
     variant: hero ? 'hero' : 'composer',
     occurrence: props.variant,
     ...(inert
@@ -186,8 +200,21 @@ export function ConversationContent(props: ConversationContentProps) {
   const composerBar = (
     <div className={clsx(css.composerStack, hero && css.composerHero)}>
       {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} />}
-      {hero && heroWorkspaceRow}
-      {zone !== undefined && renderSlot('conversation.input.dock', zone)}
+      {
+// WODE-START
+        !wodeArchived && hero && heroWorkspaceRow
+// WODE-END
+      }
+      {
+// WODE-START
+        zone !== undefined && (wodeArchived
+          ? <>
+            {renderSlot('conversation.input.dock', zone, { only: 'todo' })}
+            {renderSlot('conversation.input.dock', zone, { only: 'queue' })}
+          </>
+          : renderSlot('conversation.input.dock', zone))
+// WODE-END
+      }
       {inputBar}
     </div>
   )
@@ -195,7 +222,9 @@ export function ConversationContent(props: ConversationContentProps) {
   const composer = renderSlotChain(
     'conversation.composer',
     { sessionId, session, pendingInteraction },
-    { fallback: composerBar, fallbackOnly: sessionId === undefined, overlay: true },
+// WODE-START
+    { fallback: composerBar, fallbackOnly: sessionId === undefined || wodeArchived, overlay: true },
+// WODE-END
   )
 
   // Sticky wraps the whole chain output (fallback + elected overlay), not

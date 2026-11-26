@@ -111,13 +111,20 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     renderFactorySlot,
     t,
     usePanelInfo,
-    useSessions: (() => { throw new Error('unused') }) as SnapshotSelectorHook<SessionListState>,
+// WODE-START
+    useSessions: (selector => selector({
+      phase: 'ready', ids: [], byId: {}, projectionsBySession: {},
+    })) as SnapshotSelectorHook<SessionListState>,
+// WODE-END
     useSessionRetainInfo: () => undefined,
     useResource,
     useSessionStatus: bindSnapshotSelector(
       createSnapshotStore<SessionStatusSnapshot>(new Map()),
     ),
-    useWorkspaces: (() => { throw new Error('unused') }) as never,
+// WODE-START
+    useWorkspaces: ((selector: (state: { archivedSessionIds: readonly SessionId[] }) => unknown) =>
+      selector({ archivedSessionIds: [] })) as never,
+// WODE-END
     ...allowAllAccess,
     useContextMenu: contextMenuHook(),
     useProjection: (() => undefined) as never,
@@ -716,6 +723,47 @@ describe('QueueDock', () => {
     expect(view.getByLabelText('删除排队消息')).toBeTruthy()
     expect(view.getByLabelText('插话发送')).toBeTruthy()
   })
+
+// WODE-START
+  it('keeps a continuable child Queue read-only when its ancestor session is archived', () => {
+    const parentId = 'parent' as SessionId
+    const rootId = 'root' as SessionId
+    const snap = {
+      ...snapshotWith([row('i-subagent', 'pending child follow-up')]),
+      subagent: {
+        address: {
+          parentSessionId: parentId,
+          childSessionId: SID,
+          mode: 'continuable' as const,
+        },
+      },
+    }
+    const source = liveSession(snap)
+    const view = render(
+      <QueueDock
+        {...kitFor(snap)}
+        useSession={source.useSession}
+        useProjection={source.useProjection}
+        useSessions={(selector => selector({
+          phase: 'ready', ids: [parentId], projectionsBySession: {},
+          byId: {
+            [parentId]: {
+              id: parentId, displayTitle: 'parent', running: false, retainedBy: {}, blank: false, updatedAt: 1,
+              origin: 'subagent', parentId: rootId,
+            },
+          },
+        })) as SnapshotSelectorHook<SessionListState>}
+        useWorkspaces={((selector: (state: { archivedSessionIds: readonly SessionId[] }) => unknown) =>
+          selector({ archivedSessionIds: [rootId] })) as never}
+      />,
+    )
+
+    expect(view.getByText('pending child follow-up')).toBeTruthy()
+    expect(view.queryByLabelText('编辑排队消息')).toBeNull()
+    expect(view.queryByLabelText('删除排队消息')).toBeNull()
+    expect(view.queryByLabelText('插话发送')).toBeNull()
+  })
+// WODE-END
 
   it('keeps a one-shot child Queue read-only', () => {
     const snap = {
