@@ -23,6 +23,9 @@ import { useChatScroll } from './use-chat-scroll.ts'
 import { fileMediaUrl, resolveWorkspacePath, sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import css from './ChatView.module.css'
+// WODE-START
+import { WodeChatFindBar } from './WodeChatFindBar.tsx'
+// WODE-END
 
 /** Host/OS refusal text for the file-open dialog; empty throws keep a locale fallback. */
 function openFailureMessage(error: unknown, fallback: string): string {
@@ -234,6 +237,13 @@ export function ChatView({
 
   return (
     <div className={css.frame}>
+      {/*
+// WODE-START
+      */}
+      <WodeChatFindBar columnRef={scroll.columnRef} />
+      {/*
+// WODE-END
+      */}
       {scroll.initialized && (
         <TurnNavigator
           items={railItems}
