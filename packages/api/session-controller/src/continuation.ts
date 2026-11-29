@@ -5,11 +5,6 @@ import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { brandNumber } from '@deepseek-ai/dsh-brand'
 import { z } from 'zod'
 
-// Explicit manual requests use a fixed product policy, independent of automatic retry configuration.
-const CONTINUABLE_FAILURES: ReadonlySet<string> = new Set([
-  'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED',
-])
-
 const endingSchema = z.number().int().nonnegative().transform(brandNumber<SessionSeq>).nullable()
 const stateSchema = z.object({
   admitted: z.boolean(),
@@ -22,10 +17,12 @@ export type ContinuationState = z.infer<typeof stateSchema>
 
 const EMPTY: ContinuationState = { admitted: false, failedAttempt: false, ending: null }
 
-/** Eligibility requires admitted human work and a failed settlement in the last request step. */
+/** Eligibility requires admitted human work and an error settlement on the turn. */
 export const continuationProjectionDefinition = {
   key: 'conversationContinuation',
-  stateVersion: 4,
+// WODE-START
+  stateVersion: 5,
+// WODE-END
   stateSchema,
   init: (): ContinuationState => EMPTY,
   apply: (state, event) => {
@@ -43,9 +40,9 @@ export const continuationProjectionDefinition = {
       case 'assistant/attempt':
         return state.failedAttempt ? state : { ...state, failedAttempt: true }
       case 'turn/end': {
-        const ending = event.data.reason.kind === 'error' && CONTINUABLE_FAILURES.has(event.data.reason.error.code)
-          && state.admitted && state.failedAttempt ? event.seq : null
-        return ending === null ? EMPTY : { ...EMPTY, ending }
+// WODE-START
+        return event.data.reason.kind === 'error' && state.admitted ? { ...EMPTY, ending: event.seq } : EMPTY
+// WODE-END
       }
       default:
         return state
