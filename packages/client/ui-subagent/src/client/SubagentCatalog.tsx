@@ -14,6 +14,13 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { NS } from './locales.ts'
 import type {} from '@deepseek-ai/dsh-token-meter/client'
 import css from './SubagentCatalog.module.css'
+// WODE-START
+import {
+  useWodeSubagentLabelProjections, wodeSubagentMetadata, wodeSubagentSecondaryLabel,
+  type WodeSubagentPresetCatalog,
+} from './SubagentCatalogWode.ts'
+import wodeCss from './SubagentCatalog-wode.module.css'
+// WODE-END
 
 /** One Session's direct subagents with their live activity. */
 export type SubagentCatalogSnapshot = Omit<SessionProjectionSnapshot, 'values' | 'state'> & {
@@ -26,6 +33,9 @@ export type Catalogs = Readonly<Record<SessionId, SubagentCatalogSnapshot>>
 
 /** Business actions supplied by the slot registrations. */
 export type SubagentCatalogInjected = {
+// WODE-START
+  wodePresetCatalog: WodeSubagentPresetCatalog
+// WODE-END
   openChild: (address: SubagentAddress) => void
   openChildAside: (address: SubagentAddress) => void
   refreshProjection: (parentSessionId: SessionId) => void
@@ -39,6 +49,11 @@ interface CatalogRowsProps {
   catalog: SubagentCatalogSnapshot
   catalogs: Catalogs
   summaries: Readonly<Record<SessionId, SessionSummary>>
+// WODE-START
+  wodePresetNames: ReadonlyMap<string, string>
+  wodeRefreshSingleProjection: (sessionId: SessionId) => void
+  wodeAllowRefresh: boolean
+// WODE-END
   expanded: ReadonlySet<SessionId>
   level: number
   openChild: (address: SubagentAddress) => void
@@ -221,7 +236,19 @@ function catalogProgress(entries: SubagentCatalogSnapshot['entries'], summaries:
 function CatalogRows({
   parentSessionId, currentSessionId, catalog, catalogs, summaries, expanded, level,
   openChild, openChildAside, refreshProjection, toggleBranch, closeCatalog, panelDetails, t,
+// WODE-START
+  wodePresetNames, wodeRefreshSingleProjection, wodeAllowRefresh,
+// WODE-END
 }: CatalogRowsProps & { t: TranslateNS<typeof NS> }) {
+// WODE-START
+  useWodeSubagentLabelProjections(
+    wodeAllowRefresh && wodePresetNames.size > 0,
+    catalog.entries,
+    summaries,
+    catalogs,
+    wodeRefreshSingleProjection,
+  )
+// WODE-END
   const dense = panelDetails !== undefined
   const [now, setNow] = useState(() => Date.now())
   const running = catalog.entries.some(entry => entry.activity === 'running')
@@ -265,7 +292,19 @@ function CatalogRows({
         const description = entry.label || summary?.title
         const name = entryName(entry)
         const primaryLabel = description || name
-        const secondaryLabel = description ? name : undefined
+// WODE-START
+        const wodeUuid = external || primaryLabel === entry.id ? undefined : entry.id.replace(/^session-/, '')
+        const wodeMetadata = wodeSubagentMetadata(summary?.projectionValues, wodePresetNames)
+        const wodeRowMetadata = [
+          wodeMetadata,
+          ...(!dense && description && name !== entry.id ? [name] : []),
+        ].filter(value => value !== undefined).join(' · ') || undefined
+        const wodeInlineSecondary = [wodeRowMetadata, wodeUuid]
+          .filter(value => value !== undefined).join(' · ') || undefined
+        const secondaryLabel = wodeSubagentSecondaryLabel(
+          summary?.projectionValues, wodePresetNames, description ? name : undefined,
+        )
+// WODE-END
         const mode = external ? t('mode.external') : entry.mode === 'unknown' ? t('mode.unknown')
           : entry.mode === 'one-shot' ? t('mode.oneShot') : t('mode.continuable')
         const completed = completedEntry(entry, summary)
@@ -358,9 +397,21 @@ function CatalogRows({
               </span>
               <span className={css.content}>
                 <span className={`${css.label} ${isCurrent ? css.currentLabel : ''}`}>{primaryLabel}</span>
-                {!dense && secondaryLabel !== undefined && (
-                  <span className={css.secondaryLabel}>{secondaryLabel}</span>
+                {/* WODE-START */}
+                {wodeInlineSecondary !== undefined && (
+                  <span className={`${css.secondaryLabel} ${wodeCss.secondaryLabel}`}>
+                    {wodeRowMetadata !== undefined && (
+                      <span className={wodeCss.metadata}>
+                        {wodeRowMetadata}
+                        {wodeUuid !== undefined && <span className={wodeCss.separator}>{' · '}</span>}
+                      </span>
+                    )}
+                    {wodeUuid !== undefined && (
+                      <span className={wodeCss.sessionId}>{wodeUuid}</span>
+                    )}
+                  </span>
                 )}
+                {/* WODE-END */}
               </span>
               {dense
                 ? durationMetric !== undefined && <span className={css.duration}>{durationMetric.compact}</span>
@@ -401,7 +452,13 @@ function CatalogRows({
         )
         const details = panelDetails?.({
           title: primaryLabel,
-          lines: secondaryLabel === undefined ? [] : [t('hover.owner', { name: secondaryLabel })],
+// WODE-START
+          lines: [
+            ...(wodeMetadata === undefined ? [] : [wodeMetadata]),
+            ...(description ? [t('hover.owner', { name })] : []),
+            ...(wodeUuid !== undefined && wodeUuid !== name ? [wodeUuid] : []),
+          ],
+// WODE-END
           status: { state: dotState, label: [activity, mode].filter(value => value !== undefined).join(' · ') },
           facts: [
             ...tokenMetric === undefined ? [] : [{ kind: 'tokens' as const, label: tokenMetric }],
@@ -429,6 +486,11 @@ function CatalogRows({
                   catalog={childCatalog}
                   catalogs={catalogs}
                   summaries={summaries}
+// WODE-START
+                  wodePresetNames={wodePresetNames}
+                  wodeRefreshSingleProjection={wodeRefreshSingleProjection}
+                  wodeAllowRefresh={wodeAllowRefresh}
+// WODE-END
                   expanded={expanded}
                   level={level + 1}
                   openChild={openChild}
@@ -511,6 +573,11 @@ export interface CatalogTreeProps {
   catalog: SubagentCatalogSnapshot
   catalogs: Catalogs
   summaries: CatalogRowsProps['summaries']
+// WODE-START
+  wodePresetNames: ReadonlyMap<string, string>
+  wodeRefreshSingleProjection: (sessionId: SessionId) => void
+  wodeAllowRefresh?: boolean | undefined
+// WODE-END
   openChild: (address: SubagentAddress) => void
   openChildAside: (address: SubagentAddress) => void
   /** Read a level's catalog and its direct children; the tree calls it on branch expansion and retry. */
@@ -537,6 +604,9 @@ export interface CatalogTreeProps {
  */
 export function CatalogTree({
   rootSessionId, currentSessionId, catalog, catalogs, summaries,
+// WODE-START
+  wodePresetNames, wodeRefreshSingleProjection, wodeAllowRefresh = true,
+// WODE-END
   openChild, openChildAside, prepareLevel, onOpened, focusFirst = false, panelDetails, t,
 }: CatalogTreeProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<SessionId>>(() => new Set())
@@ -587,6 +657,11 @@ export function CatalogTree({
         catalog={catalog}
         catalogs={catalogs}
         summaries={summaries}
+// WODE-START
+        wodePresetNames={wodePresetNames}
+        wodeRefreshSingleProjection={wodeRefreshSingleProjection}
+        wodeAllowRefresh={wodeAllowRefresh}
+// WODE-END
         expanded={expanded}
         level={1}
         openChild={openChild}

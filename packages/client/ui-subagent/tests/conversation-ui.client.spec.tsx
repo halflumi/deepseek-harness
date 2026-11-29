@@ -142,6 +142,9 @@ function props(
     lineageSessionId: PARENT,
     displayTitle: 'Parent title',
     t,
+// WODE-START
+    wodePresetCatalog: { list: async () => [], name: preset => preset.id },
+// WODE-END
   } satisfies HeaderCatalogProps
 }
 
@@ -273,11 +276,13 @@ describe('SubagentHeaderLineage', () => {
     const named = screen.getByRole('treeitem', { name: /^Review the diff reviewer/ })
     // The panel row shows one line; its hover card names the agent as the owner.
     expect(within(named).queryByText('reviewer')).toBeNull()
-    expect(within(named).queryByText(CHILD)).toBeNull()
-    expect(await hoverDetailsOf(named)).toEqual(['Review the diff', '负责人：reviewer', '正在运行 · 可继续'])
+// WODE-START
+    expect(within(named).queryByText(CHILD)).not.toBeNull()
+    expect(await hoverDetailsOf(named)).toEqual(['Review the diff', '负责人：reviewer', CHILD, '正在运行 · 可继续'])
     const undescribed = screen.getByRole('treeitem', { name: /^checker/ })
     expect(within(undescribed).getAllByText('checker')).toHaveLength(1)
-    expect(within(undescribed).queryByText(GRANDCHILD)).toBeNull()
+    expect(within(undescribed).queryByText(GRANDCHILD)).not.toBeNull()
+// WODE-END
     expect(screen.getByRole('treeitem', { name: /^outside/ }).getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(named)
     expect(input.openChild).toHaveBeenCalledExactlyOnceWith({ parentSessionId: PARENT, childSessionId: CHILD, mode: 'continuable' })
@@ -777,7 +782,9 @@ describe('SubagentsSection', () => {
     render(<HeaderCatalog {...input} dismissOverlay={dismissOverlay} />)
     const row = screen.getByRole('treeitem', { name: new RegExp(CHILD) })
     const primary = within(row).getByText(description)
-    expect(within(row).queryByText(CHILD)).toBeNull()
+// WODE-START
+    expect(within(row).queryByText(CHILD)).not.toBeNull()
+// WODE-END
     expect((await hoverDetailsOf(row))?.slice(0, 2)).toEqual([description, `负责人：${CHILD}`])
     expect(row.getAttribute('aria-label')).toMatch(/^Check the construction/)
     expect(primary.tagName).toBe('SPAN')
@@ -1286,16 +1293,26 @@ describe('SubagentsSection', () => {
     expect(input.refreshProjection).not.toHaveBeenCalled()
   })
 
-  it('prepares the parent level from the switcher only on a pinning click or ArrowDown', () => {
+  it('prepares the parent level from the switcher only on a pinning click or ArrowDown', async () => {
     const input = {
       ...props(catalog(), {}, { [CHILD]: { ...summary(CHILD, 1), parentId: PARENT, origin: 'subagent' as const } }),
       sessionId: CHILD,
       lineageSessionId: CHILD,
       displayTitle: 'worker',
+// WODE-START
+      wodePresetCatalog: {
+        list: async () => [{ id: 'general', isDefault: false, name: 'General' }],
+        name: (preset: { id: string; name?: string }) => preset.name ?? preset.id,
+      },
+// WODE-END
     }
     render(<HeaderCatalog {...input} />)
     const switcher = screen.getByRole('button', { name: '切换子智能体：worker' })
     hoverCatalog(switcher)
+// WODE-START
+    await act(async () => { await Promise.resolve() })
+    expect(input.refreshProjection).not.toHaveBeenCalled()
+// WODE-END
     expect(input.prepareCatalog).not.toHaveBeenCalled()
     fireEvent.click(switcher)
     expect(input.prepareCatalog.mock.calls).toEqual([[PARENT]])
