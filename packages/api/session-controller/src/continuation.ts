@@ -25,7 +25,9 @@ const EMPTY: ContinuationState = { admitted: false, failedAttempt: false, ending
 /** Eligibility requires admitted human work and a failed settlement in the last request step. */
 export const continuationProjectionDefinition = {
   key: 'conversationContinuation',
-  stateVersion: 4,
+// WODE-START
+  stateVersion: 5,
+// WODE-END
   stateSchema,
   init: (): ContinuationState => EMPTY,
   apply: (state, event) => {
@@ -43,6 +45,11 @@ export const continuationProjectionDefinition = {
       case 'assistant/attempt':
         return state.failedAttempt ? state : { ...state, failedAttempt: true }
       case 'turn/end': {
+// WODE-START
+        if (true as boolean) {
+          return event.data.reason.kind === 'error' && state.admitted ? { ...EMPTY, ending: event.seq } : EMPTY
+        }
+// WODE-END
         const ending = event.data.reason.kind === 'error' && CONTINUABLE_FAILURES.has(event.data.reason.error.code)
           && state.admitted && state.failedAttempt ? event.seq : null
         return ending === null ? EMPTY : { ...EMPTY, ending }
