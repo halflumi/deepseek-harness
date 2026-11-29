@@ -1112,6 +1112,9 @@ describe('target-only Queue residency routing', () => {
       { chunks: textResponse('creator done'), gate: releaseCreator.promise },
       { chunks: textResponse('leaf'), gate: releaseLeaf.promise },
       { chunks: textResponse('creator resumed') },
+// WODE-START
+      { chunks: textResponse('creator after leaf') },
+// WODE-END
     ])
     const { ctx, parent } = await setupWith(adapter)
     parkParent(ctx, parent)
@@ -1128,9 +1131,21 @@ describe('target-only Queue residency routing', () => {
       await waitNoActivation(ctx, creator.childId)
       releaseLeaf.resolve(undefined)
       await waitNoActivation(ctx, leaf.childId)
+// WODE-START
+      await vi.waitFor(() => { expect(adapter.requests).toHaveLength(4) })
+      await waitNoActivation(ctx, creator.childId)
+// WODE-END
       expect(ctx.agents.get(creator.childId)).toBeUndefined()
       const loaded = await loadStoredSession(ctx.sessionPersistence, creator.childId)
-      expect(userTexts(loaded.events)).toEqual(['child task', 'again'])
+// WODE-START
+      expect(userTexts(loaded.events)).toEqual([
+        'child task',
+        'again',
+        'Background subagent agent-1/agent-1 finished and will do no further work unless you send it more.',
+        'Its closing message:',
+        'leaf',
+      ])
+// WODE-END
     } finally {
       releaseCreator.resolve(undefined)
       releaseLeaf.resolve(undefined)
