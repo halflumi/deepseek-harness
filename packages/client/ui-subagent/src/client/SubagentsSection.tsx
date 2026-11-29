@@ -9,6 +9,9 @@ import {
 } from './SubagentCatalog.tsx'
 import type { createSubagentsSectionStore } from './subagents-store.ts'
 import css from './SubagentCatalog.module.css'
+// WODE-START
+import { useWodeSubagentPresetNames } from './SubagentCatalogWode.ts'
+// WODE-END
 
 /** Full props of the subagents section. */
 export type SubagentsSectionProps =
@@ -94,10 +97,16 @@ function sectionOrder(
  */
 export function SubagentsSection({
   sessionId, dismissOverlay, useSessions, useSessionStatus, useStore, actions, openChild, openChildAside, prepareCatalog,
+// WODE-START
+  refreshProjection, wodePresetCatalog,
+// WODE-END
   renderFactorySlot, t,
 }: SubagentsSectionProps) {
   const { catalogs, summaries } = useCatalogs({ useSessions, useSessionStatus })
   const catalog = catalogs[sessionId]
+// WODE-START
+  const wodePresetNames = useWodeSubagentPresetNames(wodePresetCatalog, sessionId, (catalog?.entries.length ?? 0) > 0)
+// WODE-END
   const unfolded = useStore(state => state.unfolded)
   const prepareLevel = useMemo(() => levelPreparer(prepareCatalog), [prepareCatalog])
   const panelDetails = useCallback(
@@ -121,6 +130,10 @@ export function SubagentsSection({
           catalog={shown}
           catalogs={catalogs}
           summaries={summaries}
+// WODE-START
+          wodePresetNames={wodePresetNames}
+          wodeRefreshSingleProjection={refreshProjection}
+// WODE-END
           openChild={openChild}
           openChildAside={openChildAside}
           prepareLevel={prepareLevel}

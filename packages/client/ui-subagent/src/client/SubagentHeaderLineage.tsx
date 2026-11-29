@@ -10,6 +10,9 @@ import {
   CatalogTree, deriveCatalogs, entryName, levelPreparer, treeItems, type SubagentCatalogInjected, type SubagentCatalogSnapshot,
 } from './SubagentCatalog.tsx'
 import css from './SubagentCatalog.module.css'
+// WODE-START
+import { useWodeSubagentPresetNames } from './SubagentCatalogWode.ts'
+// WODE-END
 
 export type { SubagentCatalogInjected } from './SubagentCatalog.tsx'
 
@@ -66,6 +69,9 @@ interface SwitcherProps extends InjectFace<SubagentCatalogInjected> {
  */
 function Switcher({
   rootSessionId, currentSessionId, displayTitle, openTitle,
+// WODE-START
+  refreshProjection, wodePresetCatalog,
+// WODE-END
   useSessions, useSessionStatus, openChild, openChildAside, prepareCatalog, t,
 }: SwitcherProps) {
   const projections = useSessions(state => state.projectionsBySession)
@@ -83,6 +89,10 @@ function Switcher({
   const currentEntry = catalog.entries.find(entry => entry.id === currentSessionId)
   const title = currentEntry !== undefined ? currentEntry.label || entryName(currentEntry) : displayTitle
   const shown = open !== 'closed'
+// WODE-START
+  const wodeExplicitOpen = open === 'pinned' || open === 'keyboard'
+  const wodePresetNames = useWodeSubagentPresetNames(wodePresetCatalog, rootSessionId, wodeExplicitOpen)
+// WODE-END
 
   const cancelHover = (): void => {
     clearTimeout(hoverTimer.current)
@@ -192,6 +202,11 @@ function Switcher({
               catalog={catalog}
               catalogs={catalogs}
               summaries={summaries}
+// WODE-START
+              wodePresetNames={wodePresetNames}
+              wodeRefreshSingleProjection={refreshProjection}
+              wodeAllowRefresh={wodeExplicitOpen}
+// WODE-END
               openChild={openChild}
               openChildAside={openChildAside}
               prepareLevel={prepareLevel}
@@ -214,6 +229,9 @@ function Switcher({
  */
 export function SubagentHeaderLineage({
   lineageSessionId, displayTitle, openTitle,
+// WODE-START
+  wodePresetCatalog,
+// WODE-END
   useSessions, useSession, useSessionStatus, openChild, openChildAside, refreshProjection, prepareCatalog, t,
 }: SubagentHeaderLineageProps) {
   const address = useSession(session => session.subagent?.address)
@@ -239,6 +257,9 @@ export function SubagentHeaderLineage({
       openChildAside={openChildAside}
       refreshProjection={refreshProjection}
       prepareCatalog={prepareCatalog}
+// WODE-START
+      wodePresetCatalog={wodePresetCatalog}
+// WODE-END
       t={t}
     />
   )
