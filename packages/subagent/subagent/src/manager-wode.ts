@@ -1,8 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { AgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
+import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
+import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type { WodePresetScope } from '@deepseek-ai/dsh-agent-preset-registry'
+import { epochStopReason } from './lifecycle.ts'
 import { snapshotSubagentDescriptor } from './descriptor.ts'
 import type { ContinuableSubagentDescriptorData } from './descriptor.ts'
+import { SubagentError } from './error.ts'
 
 export async function wodePrepareChildPreset(
   ctx: Context,
@@ -74,5 +78,61 @@ export async function wodePrepareChildPreset(
   } catch (error) {
     await lease[Symbol.asyncDispose]()
     throw error
+  }
+}
+
+export function wodeShouldWakeOfflineParent(ownEvents: readonly SessionEvent[]): boolean {
+  return epochStopReason(ownEvents) === 'completed'
+}
+
+export async function wodeDeliverSettlementToOfflineParent(
+  managerCtx: Context,
+  root: Agent,
+  parentId: SessionId,
+  content: ContentBlock[],
+  source: MessageSource,
+  controller: AbortController,
+  parentClosing: Promise<unknown> | undefined,
+  shouldWake: (signal: AbortSignal) => Promise<boolean>,
+  deliver: (root: Agent, targetId: SessionId, content: ContentBlock[], source: MessageSource, signal: AbortSignal) => Promise<unknown>,
+  waitForSlot: (signal: AbortSignal) => Promise<void>,
+  isClosing: () => boolean,
+  warn: (text: string) => void,
+  childId: SessionId,
+): Promise<void> {
+  if (parentId === root.id || isClosing()) return
+  const disposeRoot = managerCtx.on('agent/disposed', ({ agent }) => {
+    if (agent === root) controller.abort()
+  })
+  try {
+    if (parentClosing !== undefined) {
+      await Promise.allSettled([parentClosing])
+      if (controller.signal.aborted || isClosing()) return
+    }
+    if (!await shouldWake(controller.signal)) return
+    while (true) {
+      if (controller.signal.aborted || isClosing()) return
+      try {
+        await deliver(root, parentId, content, source, controller.signal)
+        return
+      } catch (error: unknown) {
+        if (controller.signal.aborted || isClosing()) return
+        if (error instanceof SubagentError && error.code === 'ACTIVATION_LIMIT_REACHED') {
+          await waitForSlot(controller.signal)
+          continue
+        }
+        throw error
+      }
+    }
+  } catch (error: unknown) {
+    if (controller.signal.aborted || isClosing()) return
+    if (error instanceof SubagentError && (
+      error.code === 'DRAINING'
+      || error.code === 'CONTINUATION_UNAVAILABLE'
+      || error.code === 'NOT_RESUMABLE'
+    )) return
+    warn(`subagent "${childId}" settlement notice was not delivered to its offline parent: ${String(error)}`)
+  } finally {
+    disposeRoot()
   }
 }

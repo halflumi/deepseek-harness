@@ -48,7 +48,7 @@ import type { SubagentDelivery } from './control-types.ts'
 import { ActivationPool, ChildLock, activationAgent, captureLocalResult, observeLocalFailure, requireLocalActivation } from './activation.ts'
 import type { Activation, ActivationResource, LocalActivation } from './activation.ts'
 // WODE-START
-import { wodePrepareChildPreset } from './manager-wode.ts'
+import { wodeDeliverSettlementToOfflineParent, wodePrepareChildPreset, wodeShouldWakeOfflineParent } from './manager-wode.ts'
 import type { AgentPreset } from '@deepseek-ai/dsh-agent-preset-registry'
 // WODE-END
 
@@ -158,6 +158,14 @@ export class SubagentManager {
   private readonly closingRoots = new Set<Agent>()
   /** Sibling names held by creations that have not committed their catalog entry. */
   private readonly names = new SiblingNameReservations()
+// WODE-START
+  private readonly wodeOfflineDeliveries = new Set<{
+    readonly root: Agent
+    readonly controller: AbortController
+    readonly settled: Promise<void>
+  }>()
+  private readonly wodeSlotWaiters = new Set<() => void>()
+// WODE-END
   private draining = false
 
   /**
@@ -246,7 +254,15 @@ export class SubagentManager {
   async drain(): Promise<void> {
     this.draining = true
     for (const pending of this.materializations) pending.controller.abort()
-    await Promise.all([...this.materializations].map(materialization => materialization.settled))
+// WODE-START
+    for (const notice of this.wodeOfflineDeliveries) notice.controller.abort()
+// WODE-END
+    await Promise.all([
+      ...[...this.materializations].map(materialization => materialization.settled),
+// WODE-START
+      ...[...this.wodeOfflineDeliveries].map(notice => notice.settled),
+// WODE-END
+    ])
     await this.disposeRoots([...this.resident.values()], 'activation(s)')
   }
 
@@ -260,10 +276,18 @@ export class SubagentManager {
     let observed = false
     while (true) {
       const pending = [...this.materializations].filter(item => item.root === root)
+// WODE-START
+      const wodePendingNotices = [...this.wodeOfflineDeliveries].filter(item => item.root === root)
+// WODE-END
       const children = [...this.resident.values()].filter(item => item.root === root)
       observed ||= children.some(item => item.kind === 'local' && item.handle.agent.status !== 'idle')
       await Promise.all(children.flatMap(item => item.kind === 'local' ? [item.handle.agent.whenIdle()] : []))
-      const waits: Promise<unknown>[] = pending.map(item => item.settled)
+// WODE-START
+      const waits: Promise<unknown>[] = [
+        ...pending.map(item => item.settled),
+        ...wodePendingNotices.map(item => item.settled),
+      ]
+// WODE-END
       for (const item of children) {
         if (item.kind === 'external' || item.closing !== undefined) {
           waits.push(item.result.promise.catch(() => undefined))
@@ -284,6 +308,9 @@ export class SubagentManager {
       }
       // A descendant can be published while whenIdle follows another child.
       if ([...this.materializations].some(item => item.root === root && !pending.includes(item))
+// WODE-START
+        || [...this.wodeOfflineDeliveries].some(item => item.root === root && !wodePendingNotices.includes(item))
+// WODE-END
         || [...this.resident.values()].some(item => item.root === root && !children.includes(item))) continue
       return observed
     }
@@ -301,6 +328,7 @@ export class SubagentManager {
     if (wodeRequireIdle && (
       [...roots].some(root => root.status !== 'idle')
       || [...this.materializations].some(item => roots.has(item.root))
+      || [...this.wodeOfflineDeliveries].some(item => roots.has(item.root))
       || [...this.resident.values()].some(item => roots.has(item.root)
         && (item.kind === 'external' || item.handle.agent.status !== 'idle'))
     )) throw new SubagentError('Stop running subagent work before deleting this session', 'WODE_SESSION_ACTIVE')
@@ -308,9 +336,19 @@ export class SubagentManager {
     for (const root of roots) this.closingRoots.add(root)
     const pending = [...this.materializations].filter(item => roots.has(item.root))
     for (const item of pending) item.controller.abort()
+// WODE-START
+    const wodeNotices = [...this.wodeOfflineDeliveries].filter(item => roots.has(item.root))
+    for (const notice of wodeNotices) notice.controller.abort()
+// WODE-END
     const targets = [...this.resident.values()].filter(item => roots.has(item.root))
     const disposal = this.disposeRoots(targets, 'scoped activation(s)')
-    const [disposed] = await Promise.allSettled([disposal, ...pending.map(item => item.settled)])
+    const [disposed] = await Promise.allSettled([
+      disposal,
+      ...pending.map(item => item.settled),
+// WODE-START
+      ...wodeNotices.map(notice => notice.settled),
+// WODE-END
+    ])
     if (disposed.status === 'rejected') throw disposed.reason
   }
 
@@ -1166,6 +1204,9 @@ export class SubagentManager {
     }
     this.resident.delete(childId)
     activation.releaseSlot()
+// WODE-START
+    for (const wakeSlot of [...this.wodeSlotWaiters]) wakeSlot()
+// WODE-END
     const terminal: SubagentResult = failure === undefined ? result : { output: [], stopReason: 'error' }
     this.notifySettlement(activation, result)
     // The sole end publication follows resource release and parent notification,
@@ -1185,14 +1226,68 @@ export class SubagentManager {
     if (!activation.accepted || activation.delivery === 'caller') return
     try {
       const parentId = activation.ancestors.at(-1) as SessionId
-      const parent = this.ctx.agents.get(parentId)
-      if (parent === undefined || parent.ctx.fiber.state !== FiberState.ACTIVE
-        || this.rootOf(parent) !== activation.root) return
       const message = createSettlementMessage(
         activation.childId, agentAddress(activation.path, activation.childId), terminal,
         activation.kind === 'local', activation.kind === 'local' && activation.omitClosingText,
       )
-
+      const parent = this.ctx.agents.get(parentId)
+// WODE-START
+      const wodeParentActivation = this.resident.get(parentId)
+      const wodeParentClosing = parent !== undefined
+        && wodeParentActivation !== undefined
+        && activationAgent(wodeParentActivation) === parent
+        ? wodeParentActivation.closing
+        : undefined
+      const wodeRootClosing = (): boolean =>
+        this.draining
+        || this.ctx.agents.get(activation.root.id) !== activation.root
+        || activation.root.ctx.fiber.state !== FiberState.ACTIVE
+        || this.closingRoots.has(activation.root)
+      if ((parent === undefined || wodeParentClosing !== undefined)
+        && parentId !== activation.root.id
+        && !wodeRootClosing()) {
+        const controller = new AbortController()
+        const entry = {
+          root: activation.root,
+          controller,
+          settled: wodeDeliverSettlementToOfflineParent(
+            this.ctx,
+            activation.root,
+            parentId,
+            [...message.content],
+            message.source,
+            controller,
+            wodeParentClosing,
+            async (signal) => {
+              using source = await this.observeContinuation(parentId, signal)
+              return wodeShouldWakeOfflineParent(source.events.slice(source.inheritedEventCount))
+            },
+            (root, targetId, content, source, signal) => this.deliverToMember(root, targetId, content, {
+              signal, delivery: 'queue', source,
+            }),
+            signal => new Promise<void>((resolve) => {
+              if (signal.aborted || wodeRootClosing()) { resolve(); return }
+              const done = (): void => {
+                this.wodeSlotWaiters.delete(done)
+                signal.removeEventListener('abort', done)
+                resolve()
+              }
+              this.wodeSlotWaiters.add(done)
+              signal.addEventListener('abort', done, { once: true })
+            }),
+            wodeRootClosing,
+            (text) => { this.ctx.logger.warn(text) },
+            activation.childId,
+          ).finally(() => {
+            this.wodeOfflineDeliveries.delete(entry)
+          }),
+        }
+        this.wodeOfflineDeliveries.add(entry)
+        return
+      }
+// WODE-END
+      if (parent === undefined || parent.ctx.fiber.state !== FiberState.ACTIVE
+        || this.rootOf(parent) !== activation.root) return
       if (this.closingTeardownFor(parent) !== undefined) {
         parent.inject(message)
         return
