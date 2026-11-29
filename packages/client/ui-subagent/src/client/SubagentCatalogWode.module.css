@@ -1,0 +1,25 @@
+.secondaryLabel {
+  display: flex;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.metadata {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.separator {
+  white-space: pre;
+}
+
+.sessionId {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

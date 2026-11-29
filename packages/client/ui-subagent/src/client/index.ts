@@ -20,6 +20,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type SubagentKey } from './locales.ts'
+// WODE-START
+import { wodeSubagentPresetCatalog } from './SubagentCatalogWode.ts'
+// WODE-END
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -62,7 +65,13 @@ export function apply(ctx: ClientContext): void {
   ctx.inject(['resources', 'sidebarRightTabs'], (scope) => {
     registerSidebarChat(scope, ctx.locale.bind(NS))
   })
+// WODE-START
+  const wodePresetCatalog = wodeSubagentPresetCatalog(ctx)
+// WODE-END
   const catalogActions = (_parentSessionId: SessionId): SubagentCatalogInjected => ({
+// WODE-START
+    wodePresetCatalog,
+// WODE-END
     openChild(address: SubagentAddress) {
       ctx.uiWorkspace.openSession(address)
     },
