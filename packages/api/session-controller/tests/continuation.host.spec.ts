@@ -22,12 +22,14 @@ it.each(['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STRE
     expect(definition.wire.view(fold(events(failed(code))))).toBe(5)
   },
 )
+// WODE-START
 it.each(['AUTH', 'QUOTA', 'ACCOUNT_QUOTA', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'UNKNOWN_MODEL',
   'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED', 'TOOL_ACTIVATION_FAILED', 'MALFORMED_RESPONSE', 'PI_AI_ERROR', 'UNKNOWN'])(
-  'leaves %s to its own recovery action', (code) => {
-    expect(definition.wire.view(fold(events(failed(code))))).toBeNull()
+  'offers a manual new turn after %s as well', (code) => {
+    expect(definition.wire.view(fold(events(failed(code))))).toBe(5)
   },
 )
+// WODE-END
 it.each<TurnEndReason>([
   { kind: 'completed' }, { kind: 'max-tokens' }, { kind: 'blocked' },
   { kind: 'interrupted' }, { kind: 'forked' }, { kind: 'aborted', reason: { kind: 'user' } },
@@ -35,10 +37,12 @@ it.each<TurnEndReason>([
   expect(definition.wire.view(fold(events(reason)))).toBeNull()
 })
 
-it('requires admitted human input and a failed settlement in the last step', () => {
+it('requires admitted human input and allows pre-attempt error settlements', () => {
   const base = events(failed('TIMEOUT'))
   expect(fold(base.filter(event => event.type !== 'user/message')).ending).toBeNull()
-  expect(fold(base.filter(event => event.type !== 'assistant/attempt')).ending).toBeNull()
+// WODE-START
+  expect(fold(base.filter(event => event.type !== 'assistant/attempt')).ending).toBe(5)
+// WODE-END
   const user = base.find(event => event.type === 'user/message')!
   const replacement: SessionEvent<'user/message'> = { ...user,
     surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(1) },
@@ -50,13 +54,17 @@ it('requires admitted human input and a failed settlement in the last step', () 
   expect(fold(base.map(event => event === user ? injected : event)).ending).toBeNull()
   const prefix = base.slice(0, -1)
   const step: SessionEvent<'step/start'> = { type: 'step/start', seq: SessionSeq(5), time: 0, data: { turn: 1, step: 2 } }
-  expect(fold([...prefix, step, base.at(-1)!]).ending).toBeNull()
+// WODE-START
+  expect(fold([...prefix, step, base.at(-1)!]).ending).toBe(5)
+// WODE-END
   const success: SessionEvent<'assistant/message'> = { type: 'assistant/message', seq: SessionSeq(5), time: 0,
     surfaceOp: 'append', data: { turn: 1, step: 1, stream: [], message: createAssistantMessage({
       content: [{ type: 'text', text: 'done' }], source: { provider: 'test', model: 'test' },
     }) },
   }
-  expect(fold([...prefix, success, base.at(-1)!]).ending).toBeNull()
+// WODE-START
+  expect(fold([...prefix, success, base.at(-1)!]).ending).toBe(5)
+// WODE-END
 })
 
 it('keeps unrelated events and repeated settlements reference-stable', () => {
@@ -111,8 +119,10 @@ it('publishes a complete-log result independently of the visible page and releas
   expect(page.events.some(event => event.type === 'turn/start')).toBe(false)
   expect(ctx.sessionProjections.snapshot(session).values.conversationContinuation).toBe(ending)
   expect(changed.mock.calls.map(([, key, value]) => [key, value])).toEqual([['conversationContinuation', null], ['conversationContinuation', ending]])
+// WODE-START
   expect(ctx.sessionProjections.checkpoint(session).conversationContinuation)
-    .toEqual({ ver: 4, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
+    .toEqual({ ver: 5, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
+// WODE-END
   session.append('turn/start', { turn: 2 })
   expect(ctx.sessionProjections.snapshot(session).values.conversationContinuation).toBeNull()
   expect(changed).toHaveBeenCalledTimes(3)
@@ -128,12 +138,16 @@ it('restores valid, absent and outdated checkpoints through the registry', async
   await ctx.sessionProjections.register(definition)
   const session = ctx.sessions.create(brandString<SessionId>('restored'))
   const log = events(failed('SERVER'))
-  const checkpoint = { conversationContinuation: { ver: 4, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
+// WODE-START
+  const checkpoint = { conversationContinuation: { ver: 5, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
+// WODE-END
   const restore = (rows: typeof checkpoint | Record<string, never>, tail: readonly SessionEvent[], base: number) =>
     ctx.sessionProjections.restore(rows, tail, SessionLogOffset(base), session.header, session.inheritedEventCount)
   expect(restore(checkpoint, log.slice(3), 3).snapshot.values.conversationContinuation).toBe(5)
   expect(restore({}, log, 0).snapshot.values.conversationContinuation).toBe(5)
-  const outdated = { conversationContinuation: { ...checkpoint.conversationContinuation, ver: 3 } }
+// WODE-START
+  const outdated = { conversationContinuation: { ...checkpoint.conversationContinuation, ver: 4 } }
+// WODE-END
   expect(restore(outdated, log, 0).snapshot.values.conversationContinuation).toBe(5)
   expect(() => restore(outdated, log.slice(3), 3)).toThrow('re-read from seq 0')
   expect(() => restore({}, log.slice(3), 3)).toThrow('re-read from seq 0')
