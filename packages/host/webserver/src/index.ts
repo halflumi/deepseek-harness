@@ -303,6 +303,9 @@ export function normalizeBindAddress(host: string): string {
  * @returns the URL host, or `undefined` when a non-loopback interface zone id makes the address inexpressible in a URL.
  */
 export function bindUrlHost(host: string): string | undefined {
+// WODE-START
+  if (host === '0.0.0.0') return '127.0.0.1'
+// WODE-END
   const zoneAt = host.indexOf('%')
   const bare = zoneAt === -1 ? host : host.slice(0, zoneAt)
   if (!isLoopbackHost(bare) && zoneAt !== -1) return undefined
@@ -432,6 +435,9 @@ async function writeResponse(res: ServerResponse, response: Response, head: bool
 export class WebServer extends Service {
   static Config: z<Config> = z.object({
     host: z.transform(z.string(), (value) => {
+// WODE-START
+      if (value === '0.0.0.0') return value
+// WODE-END
       const parsed = parseIpLiteral(value)
       if (parsed === undefined) throw notLiteralError(value)
       if (isWildcardAddress(parsed)) {
