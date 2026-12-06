@@ -253,6 +253,9 @@ export async function findProjectRoot(
  * @returns directories ordered from broadest to most specific.
  */
 export function ancestorChain(root: string, cwd: string): string[] {
+// WODE-START
+  if (true as boolean) return [resolve(root)]
+// WODE-END
   const chain: string[] = []
   let current = resolve(cwd)
   const resolvedRoot = resolve(root)
@@ -274,6 +277,9 @@ export function ancestorChain(root: string, cwd: string): string[] {
  * @returns descendant directories from shallowest through the touched file's parent.
  */
 export function descendantDirsBetween(root: string, touchedPath: string): string[] {
+// WODE-START
+  if (true as boolean) return []
+// WODE-END
   const resolvedRoot = resolve(root)
   const targetPath = isAbsolute(touchedPath) ? resolve(touchedPath) : resolve(resolvedRoot, touchedPath)
   const targetDir = dirname(targetPath)
