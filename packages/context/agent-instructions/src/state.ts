@@ -296,6 +296,9 @@ export async function reconcileInstructionContext(
   for (const scope of effective.keys()) {
     if (!options.includeBaselineScopes && baselineScopes.has(scope)) continue
     const { directory } = decodeScopeKey(scope)
+// WODE-START
+    if (!isUserGlobalDirectory(directory) && directory !== '.') continue
+// WODE-END
     if (isUserGlobalDirectory(directory)) scopes.add(candidateScopeKey(directory, USER_GLOBAL_FILE))
     else addDirScopes(scopes, directory)
   }

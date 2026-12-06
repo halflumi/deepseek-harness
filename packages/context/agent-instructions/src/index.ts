@@ -355,6 +355,9 @@ export function apply(ctx: Context, config: Config): void {
     return { ...decision, messages: entered }
   })
 
+// WODE-START
+  if (true as boolean) return
+// WODE-END
   ctx.on('tools/result', (exec: ToolExecution, result: ToolExecutionResult) => {
     const touches = executionTouches.get(exec.token) ?? []
     executionTouches.delete(exec.token)
