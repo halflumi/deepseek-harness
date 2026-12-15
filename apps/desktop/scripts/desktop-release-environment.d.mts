@@ -49,12 +49,14 @@ export type MacOSNotarizationEnvironment =
  */
 export function resolveDesktopAppId(env: NodeJS.ProcessEnv): string
 
+// WODE-START
 /**
  * Resolve the npm registry used to materialize the bundled runtime and its external dependencies.
  * @param env - Packaging environment.
- * @returns Registry origin; the public registry unless a local mirror is configured.
+ * @returns Registry URL; the public registry unless a local mirror is configured.
  */
 export function resolveNpmRegistry(env: NodeJS.ProcessEnv): string
+// WODE-END
 
 /**
  * Resolve and validate the public identity expected on a macOS release.

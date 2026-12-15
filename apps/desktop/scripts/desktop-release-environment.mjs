@@ -37,23 +37,25 @@ function requireEnvironmentValue(env, name) {
   return value
 }
 
+// WODE-START
 /**
  * Resolve the npm registry used to materialize the bundled runtime and its external dependencies.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.
- * @returns {string} Registry origin; the public registry unless a local mirror is configured.
+ * @returns {string} Registry URL; the public registry unless a local mirror is configured.
  */
 export function resolveNpmRegistry(env) {
   const configured = env[NPM_REGISTRY_ENV]?.trim() ?? ''
   if (configured === '') return DEFAULT_NPM_REGISTRY
   let url
   try { url = new URL(configured) }
-  catch { throw new Error(`desktop release environment: ${NPM_REGISTRY_ENV} must be an HTTPS origin`) }
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== ''
-    || (url.pathname !== '/' && url.pathname !== '')) {
-    throw new Error(`desktop release environment: ${NPM_REGISTRY_ENV} must be an HTTPS origin without credentials, path, query, or fragment`)
+  catch { throw new Error(`desktop release environment: ${NPM_REGISTRY_ENV} must be an HTTPS registry URL`) }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
+    throw new Error(`desktop release environment: ${NPM_REGISTRY_ENV} must be an HTTPS registry URL without credentials, query, or fragment`)
   }
-  return url.origin
+  if (url.pathname === '/') return url.origin
+  return url.href.endsWith('/') ? url.href : `${url.href}/`
 }
+// WODE-END
 
 /**
  * Resolve and validate the application identifier shared by every platform target.
