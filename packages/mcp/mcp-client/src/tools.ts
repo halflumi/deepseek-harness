@@ -26,6 +26,9 @@ import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { describeError, McpLocalError, mcpRequestError, McpToolError } from './diagnostic.ts'
 import type { McpToolLoader } from './tool-loading.ts'
+// WODE-START
+import { wodeStructuredContentText } from './tools-wode.ts'
+// WODE-END
 
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
@@ -208,7 +211,11 @@ export async function syncTools(
           return result
         }
         if (opts.redact === undefined) return result
-        return { isError: true, content: [{ type: 'text', text: opts.redact(extractText(result.content as JsonValue[], tool.name)) }] }
+// WODE-START
+        const text = wodeStructuredContentText(result.content, result.structuredContent, opts.redact)
+          ?? extractText(result.content as JsonValue[], tool.name)
+        return { isError: true, content: [{ type: 'text', text: opts.redact(text) }] }
+// WODE-END
       },
     }) })
   }
@@ -375,7 +382,11 @@ function createOutput(rawName: string, structuredSchema: JsonSchemaNode | undefi
     },
     render(_args: unknown, value: JsonValue) {
       const result = value as McpResult
-      return [{ type: 'text', text: extractText(result.content, rawName) }]
+// WODE-START
+      const text = wodeStructuredContentText(result.content, result.structuredContent)
+        ?? extractText(result.content, rawName)
+      return [{ type: 'text', text }]
+// WODE-END
     },
   }
 }
@@ -406,7 +417,10 @@ function createExecutor(
     const result = parsed.value
 
     const content = result.content as unknown as JsonValue[]
-    const text = extractText(content, rawName)
+// WODE-START
+    const text = wodeStructuredContentText(content, result.structuredContent)
+      ?? extractText(content, rawName)
+// WODE-END
 
     // MCP isError → throw so ToolRuntime produces an isError result for the model.
     if (result.isError === true) {
