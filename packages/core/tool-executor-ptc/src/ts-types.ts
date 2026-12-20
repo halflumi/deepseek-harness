@@ -10,6 +10,9 @@ import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import type { PtcProgramFormat } from '@deepseek-ai/dsh-ptc-runtime'
 import { assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode, JsonSchemaScalar } from '@deepseek-ai/dsh-tools'
+// WODE-START
+import { wodeNormalizeJsonSchema } from './ts-types-wode.ts'
+// WODE-END
 /** Internal PTC mode projection: the model-facing schema plus the canonical output schema. */
 export interface ToolSdkSchema extends Readonly<ToolSchema> {
   /** Validated canonical value returned by the tool binding. */
@@ -243,7 +246,10 @@ export function jsonSchemaToTs(schema: unknown, indent = 0): string {
     assertSupportedJsonSchema(schema)
     return flattenTypeDocument(renderSupportedSchema(schema, indent))
   } catch {
-    return 'unknown'
+// WODE-START
+    const normalized = wodeNormalizeJsonSchema(schema)
+    return normalized === undefined ? 'unknown' : flattenTypeDocument(renderSupportedSchema(normalized, indent))
+// WODE-END
   }
 }
 
